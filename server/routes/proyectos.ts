@@ -7,8 +7,11 @@ import xlsx from 'xlsx'
 
 import { Proyecto, PROYECTO_ESTADOS } from '../db/models/Proyecto.js'
 import { KPI } from '../db/models/KPI.js'
+import { Departamento } from '../db/models/Departamento.js'
+import { SistemaIT } from '../db/models/SistemaIT.js'
 import { Tarea } from '../db/models/Tarea.js'
 import { Usuario } from '../db/models/Usuario.js'
+import { esDepartamentoIT, fasePrincipal, normalizeFases } from '../utils/proyectoFases.js'
 import {
   buildProyectoEquipoFilter,
   buildProyectoParticipoFilter,
@@ -53,7 +56,40 @@ const POPULATE_FIELDS = [
   { path: 'empresa_ids', select: 'codigo nombre color activo' },
   { path: 'kpi_id', select: 'nombre eje meta unidad frecuencia descripcion' },
   { path: 'participantes.usuario_id', select: 'nombre email activo empleado_id' },
+  { path: 'sistema_ids', select: 'nombre estado stack activo' },
 ] as const
+
+/** Agrega una condición `$and` al filtro sin pisar un `$or` existente. */
+function addAndClause(filter: Record<string, unknown>, clause: Record<string, unknown>): void {
+  const prev = filter.$and
+  filter.$and = [...(Array.isArray(prev) ? prev : []), clause]
+}
+
+/** Aplica el filtro `?fase=` (el proyecto puede tener varias fases). */
+function applyFaseQuery(filter: Record<string, unknown>, raw: unknown): void {
+  if (raw == null || raw === '') return
+  const [n] = normalizeFases(raw)
+  if (n != null) addAndClause(filter, { $or: [{ fase: n }, { fases: n }] })
+}
+
+/**
+ * Solo los proyectos del departamento de IT pueden tener sistemas.
+ * Devuelve los IDs válidos (o [] si el departamento no es IT).
+ */
+async function sistemaIdsParaDepartamento(
+  sistemaIds: unknown,
+  departamentoId: unknown,
+): Promise<mongoose.Types.ObjectId[]> {
+  const ids = normalizeEmpresaIds(sistemaIds)
+  if (!ids.length) return []
+  const deptStr = toOidString(departamentoId)
+  if (!deptStr) return []
+  const dept = await Departamento.findById(deptStr).select('codigo ehr_departamento_id').lean()
+  if (!esDepartamentoIT(dept as { codigo?: unknown; ehr_departamento_id?: unknown } | null)) return []
+  const validos = await SistemaIT.find({ _id: { $in: ids }, activo: true }).select('_id').lean()
+  const ok = new Set(validos.map((s) => String(s._id)))
+  return ids.filter((id) => ok.has(String(id)))
+}
 
 /** Construye el filtro Mongo basado en el scope del usuario actual. */
 async function buildScopeFilter(req: Request): Promise<Record<string, unknown> | null> {
@@ -87,7 +123,7 @@ function normalizeEmpresaIds(raw: unknown): mongoose.Types.ObjectId[] {
 
 function pickBody(body: Record<string, unknown>) {
   const allowed = [
-    'nombre', 'descripcion', 'eje', 'fase', 'tipo',
+    'nombre', 'descripcion', 'eje', 'tipo',
     'usuario_id', 'departamento_id', 'responsable',
     'fecha_inicio', 'fecha_fin', 'prioridad', 'estado',
     'meta_kpi', 'kpi_id', 'porcentaje_avance', 'notas',
@@ -115,6 +151,15 @@ function pickBody(body: Record<string, unknown>) {
   }
   if (body.empresa_ids !== undefined) {
     out.empresa_ids = normalizeEmpresaIds(body.empresa_ids)
+  }
+  // Fases: `fases` (lista) manda; `fase` (única) se acepta por compatibilidad.
+  if (body.fases !== undefined || body.fase !== undefined) {
+    const fases = normalizeFases(body.fases !== undefined ? body.fases : body.fase)
+    out.fases = fases
+    out.fase = fasePrincipal(fases)
+  }
+  if (body.sistema_ids !== undefined) {
+    out.sistema_ids = body.sistema_ids
   }
   return out
 }
@@ -212,10 +257,7 @@ proyectosRouter.get('/plantilla-excel', async (req, res, next) => {
       if (!u) { res.status(401).json({ error: 'No autenticado' }); return }
       Object.assign(filter, buildProyectoParticipoFilter(u._id))
     }
-    if (req.query.fase != null && req.query.fase !== '') {
-      const n = Number(req.query.fase)
-      if ([1, 2, 3].includes(n)) filter.fase = n
-    }
+    applyFaseQuery(filter, req.query.fase)
     if (typeof req.query.eje === 'string' && req.query.eje) filter.eje = req.query.eje
     if (typeof req.query.estado === 'string' && req.query.estado) filter.estado = req.query.estado
     if (typeof req.query.prioridad === 'string' && req.query.prioridad) filter.prioridad = req.query.prioridad
@@ -296,10 +338,7 @@ proyectosRouter.get('/exportar-excel', async (req, res, next) => {
     if (req.query.scope === 'participo' || req.query.alcance === 'participo') {
       Object.assign(filter, buildProyectoParticipoFilter(u._id))
     }
-    if (req.query.fase != null && req.query.fase !== '') {
-      const n = Number(req.query.fase)
-      if ([1, 2, 3].includes(n)) filter.fase = n
-    }
+    applyFaseQuery(filter, req.query.fase)
     if (typeof req.query.eje === 'string' && req.query.eje) filter.eje = req.query.eje
     if (typeof req.query.estado === 'string' && req.query.estado) filter.estado = req.query.estado
     if (typeof req.query.prioridad === 'string' && req.query.prioridad) filter.prioridad = req.query.prioridad
@@ -343,7 +382,11 @@ proyectosRouter.get('/exportar-excel', async (req, res, next) => {
         Nombre: p.nombre ?? '',
         'Descripción': p.descripcion ?? '',
         Eje: p.eje ?? '',
-        Fase: p.fase != null ? String(p.fase) : '',
+        Fase: (() => {
+          const fs = normalizeFases((p as { fases?: unknown }).fases)
+          if (fs.length) return fs.join(', ')
+          return p.fase != null ? String(p.fase) : ''
+        })(),
         Tipo: p.tipo === 'departamental' ? 'Departamental' : 'Individual',
         Departamento: dept?.nombre ?? dept?.codigo ?? '',
         Empresas: emps.map((e) => e.nombre ?? e.codigo).filter(Boolean).join(', '),
@@ -576,10 +619,7 @@ proyectosRouter.get('/', async (req, res, next) => {
       Object.assign(filter, buildProyectoParticipoFilter(u._id))
     }
 
-    if (req.query.fase != null && req.query.fase !== '') {
-      const n = Number(req.query.fase)
-      if ([1, 2, 3].includes(n)) filter.fase = n
-    }
+    applyFaseQuery(filter, req.query.fase)
     if (typeof req.query.eje === 'string' && req.query.eje) filter.eje = req.query.eje
     if (typeof req.query.estado === 'string' && req.query.estado) filter.estado = req.query.estado
     if (typeof req.query.prioridad === 'string' && req.query.prioridad) filter.prioridad = req.query.prioridad
@@ -841,6 +881,10 @@ proyectosRouter.post('/', async (req, res, next) => {
       return
     }
 
+    if (payload.sistema_ids !== undefined) {
+      payload.sistema_ids = await sistemaIdsParaDepartamento(payload.sistema_ids, deptEff)
+    }
+
     const doc = await Proyecto.create({
       _id: req.body._id,
       ...payload,
@@ -901,6 +945,16 @@ proyectosRouter.put('/:id', async (req, res, next) => {
     if (errKpi) {
       res.status(400).json({ error: errKpi })
       return
+    }
+
+    if (patch.sistema_ids !== undefined) {
+      patch.sistema_ids = await sistemaIdsParaDepartamento(patch.sistema_ids, deptEff)
+    } else if (patch.departamento_id !== undefined) {
+      // Si cambia el departamento y ya no es IT, se limpian los sistemas.
+      patch.sistema_ids = await sistemaIdsParaDepartamento(
+        (await Proyecto.findById(id).select('sistema_ids').lean())?.sistema_ids ?? [],
+        deptEff,
+      )
     }
 
     const doc = await Proyecto.findByIdAndUpdate(id, patch, {

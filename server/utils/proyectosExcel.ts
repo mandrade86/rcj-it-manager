@@ -6,6 +6,7 @@ import { Empresa } from '../db/models/Empresa.js'
 import { KPI } from '../db/models/KPI.js'
 import { Proyecto, PROYECTO_ESTADOS } from '../db/models/Proyecto.js'
 import { Usuario } from '../db/models/Usuario.js'
+import { fasePrincipal, normalizeFases } from './proyectoFases.js'
 
 export const PROYECTO_EXCEL_COLS = [
   'ID',
@@ -100,11 +101,10 @@ function parseTipo(raw: unknown): 'individual' | 'departamental' {
   return 'individual'
 }
 
-function parseFase(raw: unknown): number | undefined {
-  if (raw == null || raw === '') return undefined
-  const n = Number(String(raw).trim())
-  if ([1, 2, 3].includes(n)) return n
-  return undefined
+/** Acepta "1", "1,2" o "1 y 3". */
+function parseFases(raw: unknown): number[] {
+  if (raw == null || raw === '') return []
+  return normalizeFases(String(raw).split(/[,;/ y]+/i).filter(Boolean))
 }
 
 type ResolverCache = {
@@ -148,6 +148,7 @@ export type ProyectoRowPayload = {
   descripcion?: string
   eje?: string
   fase?: number
+  fases?: number[]
   tipo: 'individual' | 'departamental'
   departamento_id?: mongoose.Types.ObjectId | null
   empresa_ids: mongoose.Types.ObjectId[]
@@ -208,6 +209,8 @@ export function rowToProyecto(
       cache.kpiByDeptNombre.get(`${String(departamento_id)}::${normHeader(kpiNombre)}`) ?? null
   }
 
+  const fasesExcel = parseFases(getCell(row, ['fase', 'fases']))
+
   const prioridadRaw = text(row, ['prioridad'])
   const prioridad = ['Alta', 'Media', 'Baja'].find((p) => normHeader(p) === normHeader(prioridadRaw)) ?? 'Media'
 
@@ -218,7 +221,8 @@ export function rowToProyecto(
       nombre,
       descripcion: text(row, ['descripcion', 'descripción']) || undefined,
       eje: text(row, ['eje', 'categoria']) || undefined,
-      fase: parseFase(getCell(row, ['fase'])),
+      fase: fasePrincipal(fasesExcel) ?? undefined,
+      fases: fasesExcel.length ? fasesExcel : undefined,
       tipo: parseTipo(getCell(row, ['tipo', 'tipo proyecto'])),
       departamento_id,
       empresa_ids,
@@ -257,7 +261,11 @@ export async function buildPlantillaProyectosRows(
       Nombre: p.nombre,
       Descripcion: p.descripcion ?? '',
       Eje: p.eje ?? '',
-      Fase: p.fase ?? '',
+      Fase: (() => {
+        const fs = normalizeFases(p.fases)
+        if (fs.length) return fs.join(', ')
+        return p.fase ?? ''
+      })(),
       Tipo: p.tipo ?? 'individual',
       'Departamento codigo': dept?.codigo ?? '',
       'Empresas codigos': emps.map((e) => e.codigo).filter(Boolean).join(', '),

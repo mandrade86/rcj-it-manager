@@ -37,10 +37,13 @@ function alMediodia(iso: string): Date {
 /**
  * Al crear una tarea: el inicio sale del proyecto si no viene en el cuerpo.
  * La duración (días inclusivos) calcula el fin, o el rango calcula la duración.
+ * Si no hay fin ni duración, el fin por defecto es el fin del proyecto
+ * (siempre que no sea anterior al inicio de la tarea).
  */
 export function aplicarFechasAlCrear(
   body: Record<string, unknown>,
   inicioProyecto: unknown,
+  finProyecto?: unknown,
 ): void {
   const durRaw = body.duracion_dias
   const duracion = typeof durRaw === 'number'
@@ -61,6 +64,12 @@ export function aplicarFechasAlCrear(
   if (Number.isFinite(duracion) && duracion >= 1) {
     body.duracion_dias = duracion
     body.fecha_fin = alMediodia(sumarDias(inicio, duracion - 1))
+    return
+  }
+  const finDefault = isoDia(finProyecto)
+  if (finDefault && finDefault >= inicio) {
+    body.fecha_fin = alMediodia(finDefault)
+    body.duracion_dias = Math.max(1, diasEntre(inicio, finDefault))
     return
   }
   delete body.duracion_dias

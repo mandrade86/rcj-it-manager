@@ -66,7 +66,8 @@ import { useAuthStore } from '@/store/authStore'
 import { useProyectosStore } from '@/store/proyectosStore'
 import type { Proyecto, ProyectoEstado } from '@/types/proyecto'
 import {
-  estadoColor, proyectoDeptDoc, proyectoEmpresasDocs, proyectoKpiDoc, proyectoOwnerName,
+  estadoColor, proyectoDeptDoc, proyectoEmpresasDocs, proyectoFases, proyectoKpiDoc, proyectoOwnerName,
+  proyectoSistemasDocs,
   proyectoPresupuestoAsignacionPct, proyectoPresupuestoConsumoPct,
   proyectoPresupuestoDisponible, proyectoPuedeEditar, proyectoTienePresupuesto,
   empleadoIdsDelEquipo,
@@ -802,6 +803,26 @@ export function ProyectoDetailView({
                         )}
                       </div>
                     </div>
+                    <div className={proyectoSistemasDocs(proyecto).length ? '' : 'sm:col-span-2'}>
+                      <p className="text-xs text-muted-foreground">Fases</p>
+                      <p className="font-medium">
+                        {proyectoFases(proyecto).length
+                          ? proyectoFases(proyecto).map((f) => `Fase ${f}`).join(' · ')
+                          : '—'}
+                      </p>
+                    </div>
+                    {proyectoSistemasDocs(proyecto).length > 0 && (
+                      <div>
+                        <p className="text-xs text-muted-foreground">Sistemas de IT</p>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {proyectoSistemasDocs(proyecto).map((s) => (
+                            <Badge key={s._id} variant="outline" className="text-[10px]">
+                              {s.nombre}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div>
                       <p className="text-xs text-muted-foreground">Responsable (texto)</p>
                       <p className="font-medium">{proyecto.responsable ?? '—'}</p>
@@ -1068,6 +1089,7 @@ export function ProyectoDetailView({
           proyectoId={proyecto._id}
           proyectoEje={proyecto.eje ?? ''}
           proyectoInicio={proyecto.fecha_inicio}
+          proyectoFin={proyecto.fecha_fin}
           editing={tareaEditing}
           tareasProyecto={tareas}
           equipoEmpleadoIds={empleadoIdsDelEquipo(proyecto)}

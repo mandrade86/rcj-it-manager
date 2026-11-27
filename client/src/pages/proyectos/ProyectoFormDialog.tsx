@@ -15,6 +15,7 @@ import { updateProyectoParticipantes } from '@/lib/api/proyectos'
 import { fetchUsuarios } from '@/lib/api/usuarios'
 import { cn } from '@/lib/utils'
 import { ProyectoParticipantesEditor, type ParticipanteDraft } from '@/pages/proyectos/ProyectoParticipantesEditor'
+import { ProyectoSistemasField } from '@/pages/proyectos/ProyectoSistemasField'
 import { useAuthStore } from '@/store/authStore'
 import type { DepartamentoDoc } from '@/types/departamento'
 import type { EmpresaDoc } from '@/types/empresa'
@@ -22,11 +23,12 @@ import type { KpiDoc } from '@/types/kpi'
 import type { UsuarioDoc } from '@/types/usuario'
 import { empleadoIdFromUsuario } from '@/types/usuario'
 import type {
-  Proyecto, ProyectoEstado, ProyectoFase, ProyectoPrioridad, ProyectoTipo,
+  Proyecto, ProyectoEstado, ProyectoPrioridad, ProyectoTipo,
 } from '@/types/proyecto'
 import {
-  PROYECTO_ESTADOS, participanteUsuarioId, proyectoDeptId, proyectoEmpresaIdList,
-  proyectoKpiId, proyectoOwnerId, proyectoPuedeGestionarParticipantes,
+  FASES_PROYECTO, PROYECTO_ESTADOS, departamentoEsIT, participanteUsuarioId, proyectoDeptId,
+  proyectoEmpresaIdList, proyectoFases, proyectoKpiId, proyectoOwnerId,
+  proyectoPuedeGestionarParticipantes, proyectoSistemaIdList,
 } from '@/types/proyecto'
 
 const EJE_GENERAL = 'General'
@@ -87,7 +89,8 @@ type FormState = {
   nombre: string
   descripcion: string
   eje: string
-  fase: string
+  fases: number[]
+  sistema_ids: string[]
   tipo: ProyectoTipo
   usuario_id: string
   departamento_id: string
@@ -116,7 +119,8 @@ function emptyForm(defaults: {
     nombre: '',
     descripcion: '',
     eje: defaults.eje ?? EJE_GENERAL,
-    fase: '',
+    fases: [],
+    sistema_ids: [],
     tipo: 'individual',
     usuario_id: defaults.usuario_id ?? '',
     departamento_id: defaults.departamento_id ?? '',
@@ -142,7 +146,8 @@ function fromProyecto(p: Proyecto): FormState {
     nombre: p.nombre,
     descripcion: p.descripcion ?? '',
     eje: p.eje ?? '',
-    fase: p.fase != null ? String(p.fase) : '',
+    fases: proyectoFases(p),
+    sistema_ids: proyectoSistemaIdList(p),
     tipo: (p.tipo ?? 'individual') as ProyectoTipo,
     usuario_id: proyectoOwnerId(p) ?? '',
     departamento_id: proyectoDeptId(p) ?? '',
@@ -175,7 +180,7 @@ function parseMoneyInput(raw: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-function toPayload(f: FormState, isEdit: boolean): Record<string, unknown> {
+function toPayload(f: FormState, isEdit: boolean, esIT: boolean): Record<string, unknown> {
   const o: Record<string, unknown> = {
     _id: f._id.trim(),
     nombre: f.nombre.trim(),
@@ -194,12 +199,8 @@ function toPayload(f: FormState, isEdit: boolean): Record<string, unknown> {
     notas: f.notas.trim() || undefined,
     empresa_ids: f.empresa_ids,
   }
-  if (f.fase) {
-    const n = Number(f.fase)
-    if ([1, 2, 3].includes(n)) o.fase = n as ProyectoFase
-  } else {
-    o.fase = null
-  }
+  o.fases = [...f.fases].sort((a, b) => a - b)
+  o.sistema_ids = esIT ? f.sistema_ids : []
   o.fecha_inicio = f.fecha_inicio.trim() ? new Date(`${f.fecha_inicio.trim()}T12:00:00`) : null
   o.fecha_fin = f.fecha_fin.trim() ? new Date(`${f.fecha_fin.trim()}T12:00:00`) : null
   if (!isEdit) {
@@ -282,6 +283,7 @@ export function ProyectoFormDialog({
   }, [active, user?._id])
 
   const deptParaKpis = form.departamento_id || user?.departamento_id || ''
+  const esIT = departamentoEsIT(departamentos.find((d) => d._id === deptParaKpis))
 
   useEffect(() => {
     if (!active) return
@@ -312,7 +314,7 @@ export function ProyectoFormDialog({
         rol: p.rol ?? 'lectura',
       })).filter((p) => p.usuario_id)
       setParticipantesDraft(parts)
-      setOpenOrg(Boolean(next.empresa_ids.length || next.fase || (next.eje && next.eje !== EJE_GENERAL)))
+      setOpenOrg(Boolean(next.empresa_ids.length || next.fases.length || next.sistema_ids.length || (next.eje && next.eje !== EJE_GENERAL)))
       setOpenMeta(Boolean(next.kpi_id || next.presupuesto_planificado || next.presupuesto_notas))
       setOpenEquipo(Boolean(parts.length || next.responsable))
       setOpenNotas(Boolean(next.notas))
@@ -377,7 +379,7 @@ export function ProyectoFormDialog({
     if (!form._id.trim() || !form.nombre.trim()) return
     setSaving(true)
     try {
-      const payload = toPayload(form, isEdit)
+      const payload = toPayload(form, isEdit, esIT)
       if (isEdit) {
         delete payload.porcentaje_avance
         delete payload.estado
@@ -697,22 +699,44 @@ export function ProyectoFormDialog({
                 </select>
               </div>
             )}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="grid gap-1.5">
-                <Label htmlFor="p-fase">Fase</Label>
-                <select
-                  id="p-fase"
-                  className={selectClass}
-                  value={form.fase}
-                  onChange={(e) => setForm((s) => ({ ...s, fase: e.target.value }))}
-                >
-                  <option value="">— Sin fase —</option>
-                  <option value="1">Fase 1</option>
-                  <option value="2">Fase 2</option>
-                  <option value="3">Fase 3</option>
-                </select>
+            <div className="grid gap-1.5">
+              <Label>Fases</Label>
+              <div className="flex flex-wrap gap-2">
+                {FASES_PROYECTO.map((f) => {
+                  const on = form.fases.includes(f)
+                  return (
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        setForm((s) => ({
+                          ...s,
+                          fases: on ? s.fases.filter((x) => x !== f) : [...s.fases, f].sort((a, b) => a - b),
+                        }))
+                      }
+                      className={cn(
+                        'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                        on
+                          ? 'border-[var(--navy)] bg-[var(--navy)] text-white'
+                          : 'border-border bg-background text-muted-foreground hover:bg-muted',
+                      )}
+                    >
+                      Fase {f}
+                    </button>
+                  )
+                })}
               </div>
+              <p className="text-xs text-muted-foreground">
+                Puedes marcar varias si el proyecto abarca más de una fase. Sin marcar = sin fase.
+              </p>
             </div>
+            {esIT && (
+              <ProyectoSistemasField
+                value={form.sistema_ids}
+                onChange={(ids) => setForm((s) => ({ ...s, sistema_ids: ids }))}
+              />
+            )}
             <div className="grid gap-1.5">
               <Label className="flex items-center gap-1.5">
                 <Factory className="size-3.5 text-muted-foreground" />

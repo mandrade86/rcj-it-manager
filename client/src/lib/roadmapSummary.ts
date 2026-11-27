@@ -1,6 +1,6 @@
 import { buildRoadmapTree, type RoadmapHierarchyMode, type RoadmapTreeNode } from '@/lib/roadmapHierarchy'
 import type { Proyecto } from '@/types/proyecto'
-import { proyectoDeptDoc } from '@/types/proyecto'
+import { proyectoDeptDoc, proyectoFases } from '@/types/proyecto'
 
 const ACTIVOS = new Set(['En progreso', 'Aprobado', 'En revisión', 'Planificado'])
 const CERRADOS = new Set(['Completado', 'Cancelado'])
@@ -121,9 +121,10 @@ export function computeRoadmapResumen(proyectos: Proyecto[]): RoadmapResumenStat
   ]
 
   const porFase = porFaseDefs.map(({ fase, label }) => {
-    const items = proyectos.filter((p) =>
-      fase === null ? p.fase !== 1 && p.fase !== 2 && p.fase !== 3 : p.fase === fase,
-    )
+    const items = proyectos.filter((p) => {
+      const fases = proyectoFases(p)
+      return fase === null ? fases.length === 0 : fases.includes(fase)
+    })
     const count = items.length
     const avance =
       count > 0
@@ -306,7 +307,8 @@ export function buildRoadmapLanes(proyectos: Proyecto[], mode: RoadmapLaneMode):
   if (mode === 'fase') {
     const buckets: Record<string, Proyecto[]> = { '1': [], '2': [], '3': [], x: [] }
     for (const p of proyectos) {
-      if (p.fase === 1 || p.fase === 2 || p.fase === 3) buckets[String(p.fase)]!.push(p)
+      const fases = proyectoFases(p)
+      if (fases.length) for (const f of fases) buckets[String(f)]!.push(p)
       else buckets.x!.push(p)
     }
     return (['1', '2', '3', 'x'] as const)

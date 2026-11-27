@@ -6,6 +6,17 @@ export type ProyectoEje = string
 
 export type ProyectoFase = 1 | 2 | 3 | null
 
+export const FASES_PROYECTO = [1, 2, 3] as const
+
+/** Sistema de IT poblado en `sistema_ids`. */
+export type SistemaMini = {
+  _id: string
+  nombre: string
+  estado?: 'stable' | 'warning' | 'legacy'
+  stack?: string
+  activo?: boolean
+}
+
 export type ProyectoPrioridad = 'Alta' | 'Media' | 'Baja'
 
 export const PROYECTO_ESTADOS = [
@@ -65,6 +76,10 @@ export type Proyecto = {
   descripcion?: string | null
   eje?: ProyectoEje | null
   fase?: ProyectoFase
+  /** Un proyecto puede abarcar varias fases. */
+  fases?: number[] | null
+  /** Sistemas de IT (solo proyectos del área de IT). */
+  sistema_ids?: (string | SistemaMini)[] | null
   tipo?: ProyectoTipo
   usuario_id?: string | UsuarioMini | null
   departamento_id?: string | DepartamentoDoc | null
@@ -119,6 +134,39 @@ export type ProyectoDocumento = {
   nombre: string
   enlace?: string
   notas?: string
+}
+
+/** Fases del proyecto (únicas y ordenadas); incluye la `fase` legacy si no hay `fases`. */
+export function proyectoFases(p: Pick<Proyecto, 'fase' | 'fases'>): number[] {
+  const set = new Set<number>()
+  for (const f of p.fases ?? []) if ((FASES_PROYECTO as readonly number[]).includes(f)) set.add(f)
+  if (!set.size && p.fase != null && (FASES_PROYECTO as readonly number[]).includes(p.fase)) set.add(p.fase)
+  return [...set].sort((a, b) => a - b)
+}
+
+/** «F1·F2», o '' si no tiene fases. */
+export function proyectoFasesLabel(p: Pick<Proyecto, 'fase' | 'fases'>): string {
+  return proyectoFases(p).map((f) => `F${f}`).join('·')
+}
+
+export function proyectoSistemasDocs(p: Proyecto): SistemaMini[] {
+  return (p.sistema_ids ?? []).filter(
+    (x): x is SistemaMini => typeof x === 'object' && x != null && '_id' in x,
+  )
+}
+
+export function proyectoSistemaIdList(p: Proyecto): string[] {
+  const docs = proyectoSistemasDocs(p)
+  if (docs.length) return docs.map((s) => s._id)
+  return (p.sistema_ids ?? []).filter((x): x is string => typeof x === 'string' && x.length > 0)
+}
+
+/** Departamento de TI: código `IT` o id EHR 8. */
+export function departamentoEsIT(
+  d: Pick<DepartamentoDoc, 'codigo' | 'ehr_departamento_id'> | null | undefined,
+): boolean {
+  if (!d) return false
+  return d.codigo?.trim().toUpperCase() === 'IT' || Number(d.ehr_departamento_id) === 8
 }
 
 /** % de consumo del presupuesto (ejecutado / planificado). */

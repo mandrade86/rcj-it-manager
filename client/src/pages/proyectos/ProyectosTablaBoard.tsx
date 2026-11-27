@@ -16,7 +16,9 @@ import { transicionarProyecto } from '@/lib/api/proyectos'
 import { cn } from '@/lib/utils'
 import { useProyectosStore } from '@/store/proyectosStore'
 import type { Proyecto, ProyectoEstado } from '@/types/proyecto'
-import { PROYECTO_ESTADOS, proyectoOwnerName, proyectoPuedeEditar } from '@/types/proyecto'
+import {
+  PROYECTO_ESTADOS, proyectoFasesLabel, proyectoOwnerName, proyectoPuedeEditar, proyectoSistemasDocs,
+} from '@/types/proyecto'
 
 type Props = {
   rows: Proyecto[]
@@ -229,7 +231,10 @@ function ProyectoRow({
             <BoardAvatar name={owner || '?'} className="size-4 text-[9px]" />
             <span className="truncate">
               {owner || 'Sin dueño'}
-              {proyecto.fase != null ? ` · F${proyecto.fase}` : ''}
+              {proyectoFasesLabel(proyecto) ? ` · ${proyectoFasesLabel(proyecto)}` : ''}
+              {proyectoSistemasDocs(proyecto).length
+                ? ` · ${proyectoSistemasDocs(proyecto).map((s) => s.nombre).join(', ')}`
+                : ''}
             </span>
           </p>
         </button>

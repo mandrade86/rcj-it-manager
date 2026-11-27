@@ -335,11 +335,13 @@ tareasRouter.post('/', async (req, res, next) => {
       if (!body.responsable) body.responsable = req.user.empleado_nombre || req.user.nombre
     }
     let inicioProyecto: unknown = null
+    let finProyecto: unknown = null
     if (proyectoId) {
-      const proyecto = await Proyecto.findById(proyectoId).select('fecha_inicio').lean()
+      const proyecto = await Proyecto.findById(proyectoId).select('fecha_inicio fecha_fin').lean()
       inicioProyecto = proyecto?.fecha_inicio ?? null
+      finProyecto = proyecto?.fecha_fin ?? null
     }
-    aplicarFechasAlCrear(body, inicioProyecto)
+    aplicarFechasAlCrear(body, inicioProyecto, finProyecto)
     if (proyectoId && 'depende_de_ids' in body) {
       const v = await validarDependenciasTarea(proyectoId, null, body.depende_de_ids)
       if (v.error) {

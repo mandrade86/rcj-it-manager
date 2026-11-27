@@ -1,6 +1,6 @@
 import { METAS_ESTRATEGICAS, metaEstrategicaDeKpi } from '@/types/kpi'
 import type { Proyecto } from '@/types/proyecto'
-import { proyectoDeptDoc, proyectoKpiDoc, proyectoDeptId } from '@/types/proyecto'
+import { proyectoDeptDoc, proyectoFases, proyectoKpiDoc, proyectoDeptId } from '@/types/proyecto'
 
 export type RoadmapHierarchyMode =
   | 'depto-fase-eje'
@@ -50,10 +50,14 @@ function deptLabel(p: Proyecto): string {
   return id ? `Departamento ${id.slice(-6)}` : 'Sin departamento'
 }
 
-function faseLabel(fase: number | null | undefined): string {
-  if (fase === 1 || fase === 2 || fase === 3) return `Fase ${fase}`
-  return 'Sin fase'
+/** Un proyecto con varias fases aparece en cada una de ellas. */
+function faseLabels(p: Proyecto): string[] {
+  const fases = proyectoFases(p)
+  return fases.length ? fases.map((f) => `Fase ${f}`) : ['Sin fase']
 }
+
+/** Evita ids duplicados cuando un proyecto se repite en varias fases. */
+let leafIdCounts = new Map<string, number>()
 
 function aggregate(nodes: RoadmapTreeNode[]): {
   projectCount: number
@@ -118,8 +122,10 @@ function makeGroup(
 }
 
 function makeProjectNode(p: Proyecto, level: number): RoadmapTreeNode {
+  const seen = leafIdCounts.get(p._id) ?? 0
+  leafIdCounts.set(p._id, seen + 1)
   return {
-    id: `proj-${p._id}`,
+    id: seen === 0 ? `proj-${p._id}` : `proj-${p._id}~${seen}`,
     kind: 'project',
     label: p.nombre,
     sublabel: p._id,
@@ -135,16 +141,18 @@ function makeProjectNode(p: Proyecto, level: number): RoadmapTreeNode {
 
 function groupBy<T extends string>(
   items: Proyecto[],
-  keyFn: (p: Proyecto) => T,
+  keyFn: (p: Proyecto) => T | T[],
   level: number,
   childBuilder: (items: Proyecto[], level: number) => RoadmapTreeNode[],
 ): RoadmapTreeNode[] {
   const map = new Map<T, Proyecto[]>()
   for (const p of items) {
-    const k = keyFn(p)
-    const arr = map.get(k) ?? []
-    arr.push(p)
-    map.set(k, arr)
+    const raw = keyFn(p)
+    for (const k of Array.isArray(raw) ? raw : [raw]) {
+      const arr = map.get(k) ?? []
+      arr.push(p)
+      map.set(k, arr)
+    }
   }
 
   const keys = [...map.keys()].sort((a, b) => {
@@ -174,7 +182,7 @@ function buildEjeThenProjects(items: Proyecto[], level: number): RoadmapTreeNode
 }
 
 function buildFaseEje(items: Proyecto[], level: number): RoadmapTreeNode[] {
-  return groupBy(items, (p) => faseLabel(p.fase), level, (list, lv) => buildEjeThenProjects(list, lv))
+  return groupBy(items, faseLabels, level, (list, lv) => buildEjeThenProjects(list, lv))
 }
 
 function buildMetaEje(items: Proyecto[], level: number): RoadmapTreeNode[] {
@@ -198,6 +206,7 @@ export function buildRoadmapTree(
   mode: RoadmapHierarchyMode,
 ): RoadmapTreeNode[] {
   if (!proyectos.length) return []
+  leafIdCounts = new Map()
 
   switch (mode) {
     case 'depto-fase-eje':

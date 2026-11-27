@@ -76,7 +76,16 @@ const ProyectoSchema = new Schema(
     descripcion: { type: String, default: '' },
     /** Eje temático libre (originalmente IT). Ahora puede ser cualquier categoría. */
     eje: { type: String, default: '' },
+    /** Fase principal (la menor de `fases`). Se mantiene por compatibilidad. */
     fase: { type: Number },
+    /** Un proyecto puede abarcar varias fases (1, 2 y/o 3). */
+    fases: { type: [Number], default: [] },
+    /** Sistemas de IT involucrados (solo proyectos del departamento de IT). */
+    sistema_ids: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'SistemaIT' }],
+      default: [],
+      index: true,
+    },
     /**
      * Tipo de proyecto: individual (de un usuario) o departamental (compartido).
      * Permite diferenciar el flujo y la visibilidad.
