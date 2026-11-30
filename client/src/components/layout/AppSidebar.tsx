@@ -36,6 +36,7 @@ import {
   Wallet,
   Briefcase,
   Server,
+  Smartphone,
   Store,
   PieChart,
 } from 'lucide-react'
@@ -244,7 +245,8 @@ export function AppSidebar() {
     hasPermiso('*')
   const mostrarBiCosteo = hasPermiso('bi:costeo:ver') || hasPermiso('*')
   const mostrarGastosIt = hasPermiso('it:gastos:ver') || hasPermiso('*')
-  const mostrarItTecnico = mostrarArqIT || mostrarEticket
+  const mostrarLineas = hasPermiso('lineas:ver') || hasPermiso('*')
+  const mostrarItTecnico = mostrarArqIT || mostrarEticket || mostrarLineas
 
   const puedeVerItem = (item: NavItemDef) => cumplePermiso(item.permiso, hasPermiso)
 
@@ -288,6 +290,9 @@ export function AppSidebar() {
                 : []),
               ...(mostrarEticket
                 ? [{ to: '/it/eticket-servicios', label: 'Servicios eTicket', icon: Ticket } satisfies NavItemDef]
+                : []),
+              ...(mostrarLineas
+                ? [{ to: '/it/lineas', label: 'Líneas móviles', icon: Smartphone } satisfies NavItemDef]
                 : []),
             ],
           } satisfies NavGroupDef,

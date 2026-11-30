@@ -40,6 +40,7 @@ import { empleadosRouter } from './routes/empleados.js'
 import { gastosRouter } from './routes/gastos.js'
 import { itArquitecturaRouter } from './routes/itArquitectura.js'
 import { sistemasItRouter } from './routes/sistemasIt.js'
+import { lineasMovilesRouter } from './routes/lineasMoviles.js'
 import { kpiRegistrosRouter } from './routes/kpiRegistros.js'
 import { kpisRouter } from './routes/kpis.js'
 import { metasRouter } from './routes/metas.js'
@@ -182,6 +183,7 @@ app.use('/api/costeo-muestras', costeoMuestrasRouter) // BI: consumo real OP + O
 app.use('/api/costos-it', costosItRouter) // Control gastos departamento IT desde SAP HANA
 app.use('/api/it', itArquitecturaRouter)
 app.use('/api/sistemas-it', sistemasItRouter)
+app.use('/api/lineas', lineasMovilesRouter)
 app.use('/api/kpi-registros', kpiRegistrosRouter)
 app.use('/api/kpis', kpisRouter)
 app.use('/api/metas', metasRouter)

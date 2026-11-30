@@ -826,6 +826,7 @@ const ROLES_INICIALES = [
       'it:arquitectura:ver', 'it:arquitectura:editar',
       'bi:costeo:ver', 'bi:costeo:config',
       'it:gastos:ver', 'it:gastos:config',
+      'lineas:ver', 'lineas:editar',
     ],
   },
   {
@@ -845,7 +846,7 @@ const ROLES_INICIALES = [
       'dashboard:ver', 'proyectos:ver', 'equipo:ver',
       'capacitaciones:ver', 'gastos:ver', 'kpis:ver',
       'maestros:ver', 'empleados:ver',
-      'it:arquitectura:ver',
+      'it:arquitectura:ver', 'lineas:ver',
     ],
   },
   {
@@ -941,6 +942,19 @@ export async function ensureRolesYAdmin(): Promise<void> {
       { $addToSet: { permisos: 'gastos:aprobar' } },
     )
     await Config.create({ clave: 'permisos_finos_v1', valor: '1' })
+  }
+
+  const lineasPerm = await Config.findOne({ clave: 'permiso_lineas_v1' }).lean()
+  if (!lineasPerm) {
+    await Rol.updateMany(
+      { permisos: 'it:arquitectura:ver' },
+      { $addToSet: { permisos: 'lineas:ver' } },
+    )
+    await Rol.updateMany(
+      { permisos: 'it:arquitectura:editar' },
+      { $addToSet: { permisos: 'lineas:editar' } },
+    )
+    await Config.create({ clave: 'permiso_lineas_v1', valor: '1' })
   }
 
   const removed = await Usuario.deleteOne({ email: 'admin@rcj.hn' })

@@ -45,6 +45,8 @@ export const PERMISOS_CATALOGO: PermisoCatalogoItem[] = [
   { clave: 'bi:costeo:ver', descripcion: 'Ver BI Costeo de muestras', grupo: 'IT / Finanzas' },
   { clave: 'bi:costeo:config', descripcion: 'Configurar conexión SAP de costeo', grupo: 'IT / Finanzas' },
   { clave: 'eticket:servicios:ver', descripcion: 'Ver e importar servicios de desarrollo desde eTicket', grupo: 'IT / Finanzas' },
+  { clave: 'lineas:ver', descripcion: 'Ver inventario y dashboard de líneas móviles', grupo: 'IT / Finanzas' },
+  { clave: 'lineas:editar', descripcion: 'Importar, asignar y editar líneas móviles', grupo: 'IT / Finanzas' },
 ]
 
 /** Filas de la matriz visual (módulo → permiso representativo). */
@@ -61,6 +63,7 @@ export const MATRIZ_MODULOS: Array<{ id: string; label: string; permiso: string 
   { id: 'roles', label: 'Roles', permiso: 'roles:ver' },
   { id: 'usuarios', label: 'Usuarios', permiso: 'usuarios:ver' },
   { id: 'eticket', label: 'Servicios eTicket', permiso: 'eticket:servicios:ver' },
+  { id: 'lineas', label: 'Líneas móviles', permiso: 'lineas:ver' },
 ]
 
 export const PERMISOS_DISPONIBLES = PERMISOS_CATALOGO.map(({ clave, descripcion }) => ({
