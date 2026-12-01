@@ -303,9 +303,14 @@ export function qualifiedViewName(schema: string, viewName: string, driver: SapB
   return s ? `[${s}].[${v}]` : `[${v}]`
 }
 
+/** Columna real de la vista SAP. Acepta espacios y acentos; el alias sigue siendo estricto. */
 export function quoteColumn(name: string, label: string, driver: SapBiDriver): string {
-  const id = sanitizeSqlIdentifier(name, label)
-  return driver === 'hana' ? `"${id}"` : `[${id}]`
+  try {
+    return quoteSqlIdentifierLoose(name, driver)
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    throw new Error(msg.includes(label) ? msg : `Identificador inválido para ${label}: ${name}`)
+  }
 }
 
 export function quoteAlias(name: string, driver: SapBiDriver): string {
