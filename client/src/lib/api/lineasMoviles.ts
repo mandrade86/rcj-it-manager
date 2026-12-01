@@ -14,12 +14,14 @@ export async function fetchLineas(params?: {
   asignacion?: string
   vencimiento?: string
   plan?: string
+  recomendacion?: string
 }): Promise<LineaMovil[]> {
   const q = new URLSearchParams()
   if (params?.q) q.set('q', params.q)
   if (params?.asignacion) q.set('asignacion', params.asignacion)
   if (params?.vencimiento) q.set('vencimiento', params.vencimiento)
   if (params?.plan) q.set('plan', params.plan)
+  if (params?.recomendacion) q.set('recomendacion', params.recomendacion)
   const res = await fetch(`/api/lineas${q.toString() ? `?${q}` : ''}`)
   if (!res.ok) throw new Error(await parseError(res))
   return res.json() as Promise<LineaMovil[]>

@@ -15,7 +15,14 @@ import {
 } from '@/lib/api/lineasMoviles'
 import { useAuthStore } from '@/store/authStore'
 import type { EmpleadoDoc } from '@/types/empleado'
-import { lineaEmpleado, type LineaMovil, type LineasResumen, type SituacionLinea } from '@/types/lineaMovil'
+import {
+  lineaEmpleado,
+  type LineaGrupo,
+  type LineaMovil,
+  type LineasResumen,
+  type RecomendacionCodigo,
+  type SituacionLinea,
+} from '@/types/lineaMovil'
 
 const selectClass =
   'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none'
@@ -47,13 +54,14 @@ type Form = {
   empleado_id: string
   empleado_nombre: string
   notas: string
+  observacion: string
 }
 
 function emptyForm(): Form {
   return {
     numero: '', modelo_terminal: '', estado_contrato: 'ACTIVO',
     fecha_activacion: '', fecha_renovacion: '', fecha_vencimiento: '',
-    nombre_plan: '', nombre_cliente: '', empleado_id: '', empleado_nombre: '', notas: '',
+    nombre_plan: '', nombre_cliente: '', empleado_id: '', empleado_nombre: '', notas: '', observacion: '',
   }
 }
 
@@ -71,6 +79,7 @@ function fromLinea(l: LineaMovil): Form {
     empleado_id: emp?._id ?? '',
     empleado_nombre: emp?.nombre ?? '',
     notas: l.notas ?? '',
+    observacion: l.observacion ?? '',
   }
 }
 
@@ -84,10 +93,12 @@ export function LineasMovilesPage() {
   const [asignacion, setAsignacion] = useState('')
   const [vencimiento, setVencimiento] = useState('')
   const [plan, setPlan] = useState('')
+  const [recomendacion, setRecomendacion] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [form, setForm] = useState<Form | null>(null)
+  const [pendiente, setPendiente] = useState<string | null>(null)
   const [editId, setEditId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -97,7 +108,7 @@ export function LineasMovilesPage() {
     try {
       const [r, list] = await Promise.all([
         fetchLineasResumen(),
-        fetchLineas({ q, asignacion, vencimiento, plan }),
+        fetchLineas({ q, asignacion, vencimiento, plan, recomendacion }),
       ])
       setResumen(r)
       setLineas(list)
@@ -106,9 +117,18 @@ export function LineasMovilesPage() {
     } finally {
       setLoading(false)
     }
-  }, [q, asignacion, vencimiento, plan])
+  }, [q, asignacion, vencimiento, plan, recomendacion])
 
   useEffect(() => { void load() }, [load])
+
+  useEffect(() => {
+    if (!pendiente) return
+    const l = lineas.find((x) => x._id === pendiente)
+    if (!l) return
+    setEditId(l._id)
+    setForm(fromLinea(l))
+    setPendiente(null)
+  }, [lineas, pendiente])
 
   useEffect(() => {
     void fetchEmpleados({ todos: true }).then(setEmpleados).catch(() => setEmpleados([]))
@@ -160,6 +180,7 @@ export function LineasMovilesPage() {
         nombre_cliente: form.nombre_cliente,
         empleado_id: form.empleado_id || null,
         notas: form.notas,
+        observacion: form.observacion,
       })
       setForm(null)
       await load()
@@ -296,6 +317,30 @@ export function LineasMovilesPage() {
         </Card>
       )}
 
+      <AnalisisLineas
+        resumen={resumen}
+        puedeEditar={puedeEditar}
+        onVer={(codigo) => {
+          setRecomendacion(codigo)
+          setAsignacion(codigo === 'cancelar' || codigo === 'revisar' ? 'sin_asignar' : '')
+          setVencimiento('')
+        }}
+        onEditar={(id, numero) => {
+          const l = lineas.find((x) => x._id === id)
+          if (l) {
+            setEditId(l._id)
+            setForm(fromLinea(l))
+            return
+          }
+          setAsignacion('')
+          setVencimiento('')
+          setPlan('')
+          setRecomendacion('')
+          setQ(numero)
+          setPendiente(id)
+        }}
+      />
+
       {(resumen?.maestro_sin_linea.length ?? 0) > 0 && (
         <Card>
           <CardHeader className="pb-2">
@@ -328,6 +373,13 @@ export function LineasMovilesPage() {
           <option value="por_vencer">Por vencer (90 días)</option>
           <option value="vigente">Vigente</option>
         </select>
+        <select className={selectClass + ' max-w-[200px]'} value={recomendacion} onChange={(e) => setRecomendacion(e.target.value)}>
+          <option value="">Recomendación</option>
+          <option value="cancelar">Cancelar</option>
+          <option value="no_cancelar">No cancelar</option>
+          <option value="reasignar">Reasignar</option>
+          <option value="revisar">Revisar</option>
+        </select>
         <select className={selectClass + ' max-w-[180px]'} value={plan} onChange={(e) => setPlan(e.target.value)}>
           <option value="">Plan</option>
           {(resumen?.por_plan ?? []).map((p) => (
@@ -349,15 +401,16 @@ export function LineasMovilesPage() {
               <th className="px-3 py-2 font-medium">Equipo</th>
               <th className="px-3 py-2 font-medium">Vence</th>
               <th className="px-3 py-2 font-medium">Situación</th>
+              <th className="px-3 py-2 font-medium">Recomendación</th>
               <th className="px-3 py-2 font-medium" />
             </tr>
           </thead>
           <tbody>
             {loading && (
-              <tr><td colSpan={7} className="px-3 py-6 text-muted-foreground">Cargando…</td></tr>
+              <tr><td colSpan={8} className="px-3 py-6 text-muted-foreground">Cargando…</td></tr>
             )}
             {!loading && lineas.length === 0 && (
-              <tr><td colSpan={7} className="px-3 py-6 text-muted-foreground">No hay líneas con ese filtro. Importa el Excel «Reporte Líneas».</td></tr>
+              <tr><td colSpan={8} className="px-3 py-6 text-muted-foreground">No hay líneas con ese filtro. Importa el Excel «Reporte Líneas».</td></tr>
             )}
             {lineas.map((l) => {
               const emp = lineaEmpleado(l)
@@ -369,7 +422,8 @@ export function LineasMovilesPage() {
                       <span>
                         {emp.nombre}
                         <span className="block text-xs text-muted-foreground">
-                          {emp.departamento || emp.puesto || ''}
+                          {l.departamento || emp.departamento || emp.puesto || ''}
+                          {l.unidad_negocio && l.unidad_negocio !== 'Sin unidad de negocio' ? ` · ${l.unidad_negocio}` : ''}
                           {emp.activo === false ? ' · inactivo' : ''}
                           {l.origen_asignacion === 'manual' ? ' · manual' : ''}
                         </span>
@@ -389,6 +443,13 @@ export function LineasMovilesPage() {
                     }>
                       {SIT_LABEL[l.situacion ?? 'sin_fecha']}
                     </span>
+                  </td>
+                  <td className="px-3 py-2 text-xs">
+                    {l.recomendacion ? (
+                      <span title={l.recomendacion.motivo} className={tonoRecomendacion(l.recomendacion.codigo)}>
+                        {l.recomendacion.titulo}
+                      </span>
+                    ) : '—'}
                   </td>
                   <td className="px-3 py-2 text-right">
                     {puedeEditar && (
@@ -462,6 +523,15 @@ export function LineasMovilesPage() {
                 </div>
               </div>
               <div className="grid gap-1.5">
+                <Label>Observación</Label>
+                <textarea
+                  className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none"
+                  placeholder="Por qué se queda, se reasigna o se cancela"
+                  value={form.observacion}
+                  onChange={(e) => setForm({ ...form, observacion: e.target.value })}
+                />
+              </div>
+              <div className="grid gap-1.5">
                 <Label>Notas</Label>
                 <Input value={form.notas} onChange={(e) => setForm({ ...form, notas: e.target.value })} />
               </div>
@@ -476,6 +546,139 @@ export function LineasMovilesPage() {
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+const TONO: Record<RecomendacionCodigo, string> = {
+  cancelar: 'font-medium text-red-700',
+  no_cancelar: 'font-medium text-emerald-800',
+  reasignar: 'font-medium text-amber-700',
+  revisar: 'text-muted-foreground',
+}
+
+function tonoRecomendacion(codigo: RecomendacionCodigo): string {
+  return TONO[codigo]
+}
+
+function AnalisisLineas({
+  resumen, puedeEditar, onVer, onEditar,
+}: {
+  resumen: LineasResumen | null
+  puedeEditar: boolean
+  onVer: (codigo: RecomendacionCodigo) => void
+  onEditar: (id: string, numero: string) => void
+}) {
+  const rec = resumen?.recomendacion
+  const sin = resumen?.sin_asignar_detalle ?? []
+  if (!resumen) return null
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-4">
+        <button type="button" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-left" onClick={() => onVer('cancelar')}>
+          <p className="text-2xl font-semibold text-red-700">{rec?.cancelar ?? 0}</p>
+          <p className="text-xs text-red-800">Se pueden cancelar</p>
+        </button>
+        <button type="button" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-left" onClick={() => onVer('no_cancelar')}>
+          <p className="text-2xl font-semibold text-emerald-800">{rec?.no_cancelar ?? 0}</p>
+          <p className="text-xs text-emerald-900">No cancelar</p>
+        </button>
+        <button type="button" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left" onClick={() => onVer('reasignar')}>
+          <p className="text-2xl font-semibold text-amber-800">{rec?.reasignar ?? 0}</p>
+          <p className="text-xs text-amber-900">Reasignar (empleado inactivo)</p>
+        </button>
+        <button type="button" className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-left" onClick={() => onVer('revisar')}>
+          <p className="text-2xl font-semibold text-[var(--navy)]">{rec?.revisar ?? 0}</p>
+          <p className="text-xs text-muted-foreground">Revisar con el operador</p>
+        </button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Cancelar: nadie activo la usa y ya venció, vence en 90 días o el contrato no está activo.
+        No cancelar: la usa un colaborador activo, o sigue vigente y conviene reasignarla.
+        Departamento y unidad de negocio salen del empleado del EHR.
+      </p>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <GrupoTabla titulo="Por departamento (EHR)" filas={resumen.por_departamento ?? []} />
+        <GrupoTabla titulo="Por unidad de negocio (EHR)" filas={resumen.por_unidad_negocio ?? []} />
+      </div>
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm text-[var(--navy)]">Líneas sin asignar ({sin.length})</CardTitle>
+        </CardHeader>
+        <CardContent className="max-h-80 overflow-auto p-0">
+          {sin.length === 0 ? (
+            <p className="px-4 py-3 text-sm text-muted-foreground">Todas las líneas tienen un empleado.</p>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <thead className="sticky top-0 bg-[var(--navy)] text-xs text-white">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Número</th>
+                  <th className="px-3 py-2 font-medium">Plan</th>
+                  <th className="px-3 py-2 font-medium">Vence</th>
+                  <th className="px-3 py-2 font-medium">Qué hacer</th>
+                  <th className="px-3 py-2 font-medium">Observación</th>
+                  {puedeEditar && <th className="px-3 py-2" />}
+                </tr>
+              </thead>
+              <tbody>
+                {sin.map((l) => (
+                  <tr key={l._id} className="border-t border-border">
+                    <td className="px-3 py-2 font-medium">{l.numero}</td>
+                    <td className="px-3 py-2">{l.plan || '—'}</td>
+                    <td className="px-3 py-2">{formatDateDMY(l.vencimiento)}</td>
+                    <td className="px-3 py-2">
+                      <span className={tonoRecomendacion(l.recomendacion.codigo)}>{l.recomendacion.titulo}</span>
+                      <span className="block text-xs text-muted-foreground">{l.recomendacion.motivo}</span>
+                    </td>
+                    <td className="px-3 py-2 text-xs">{l.observacion || '—'}</td>
+                    {puedeEditar && (
+                      <td className="px-3 py-2 text-right">
+                        <button type="button" className="text-xs text-[var(--navy)] underline" onClick={() => onEditar(l._id, l.numero)}>
+                          Observación
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function GrupoTabla({ titulo, filas }: { titulo: string; filas: LineaGrupo[] }) {
+  return (
+    <Card>
+      <CardHeader className="pb-2"><CardTitle className="text-sm text-[var(--navy)]">{titulo}</CardTitle></CardHeader>
+      <CardContent className="max-h-64 overflow-auto p-0">
+        {filas.length === 0 ? (
+          <p className="px-4 py-3 text-sm text-muted-foreground">Sin datos.</p>
+        ) : (
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs text-muted-foreground">
+              <tr>
+                <th className="px-3 py-1 font-medium">Nombre</th>
+                <th className="px-3 py-1 font-medium">Total</th>
+                <th className="px-3 py-1 font-medium">Sin asignar</th>
+                <th className="px-3 py-1 font-medium">Cancelar</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((g) => (
+                <tr key={g.nombre} className="border-t border-border">
+                  <td className="px-3 py-1.5">{g.nombre}</td>
+                  <td className="px-3 py-1.5">{g.total}</td>
+                  <td className="px-3 py-1.5">{g.sin_asignar}</td>
+                  <td className="px-3 py-1.5 text-red-700">{g.cancelar}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 

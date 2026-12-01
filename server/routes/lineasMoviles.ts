@@ -3,8 +3,14 @@ import mongoose from 'mongoose'
 import multer from 'multer'
 
 import { Empleado } from '../db/models/Empleado.js'
+import { Empresa } from '../db/models/Empresa.js'
 import { LineaMovil } from '../db/models/LineaMovil.js'
 import { requirePermiso } from '../middleware/requireAuth.js'
+import {
+  nombreDepartamento,
+  recomendarLinea,
+  unidadDeNegocio,
+} from '../utils/lineaAnalisis.js'
 import {
   claveTelefono,
   filasDesdeExcel,
@@ -13,6 +19,16 @@ import {
   situacionVencimiento,
   soloDigitos,
 } from '../utils/lineaMovil.js'
+
+const POP_EMPLEADO = {
+  path: 'empleado_id',
+  select: 'nombre codigo activo puesto departamento telefono datos_externos departamento_id',
+  populate: {
+    path: 'departamento_id',
+    select: 'nombre ehr_empresa_id empresa_id',
+    populate: { path: 'empresa_id', select: 'nombre ehr_empresa_id' },
+  },
+} as const
 
 export const lineasMovilesRouter = Router()
 
@@ -47,8 +63,18 @@ function indiceEmpleados(emps: EmpLean[]): Map<string, EmpLean> {
 
 async function cargarEmpleados(): Promise<EmpLean[]> {
   return Empleado.find()
-    .select('nombre codigo telefono activo puesto departamento')
+    .select('nombre codigo telefono activo puesto departamento datos_externos departamento_id')
+    .populate({ path: 'departamento_id', select: 'nombre ehr_empresa_id empresa_id', populate: { path: 'empresa_id', select: 'nombre ehr_empresa_id' } })
     .lean() as Promise<EmpLean[]>
+}
+
+async function empresasPorEhr(): Promise<Map<number, string>> {
+  const rows = await Empresa.find({ ehr_empresa_id: { $ne: null } }).select('nombre ehr_empresa_id').lean()
+  return new Map(
+    rows
+      .filter((e) => e.ehr_empresa_id != null)
+      .map((e) => [e.ehr_empresa_id as number, e.nombre]),
+  )
 }
 
 function asignacionDesdeMaestro(
@@ -62,11 +88,12 @@ function asignacionDesdeMaestro(
 
 lineasMovilesRouter.get('/resumen', canView, async (_req, res, next) => {
   try {
-    const [lineas, emps] = await Promise.all([
-      LineaMovil.find().populate('empleado_id', 'nombre codigo activo puesto departamento telefono').lean(),
+    const [lineas, emps, empresas] = await Promise.all([
+      LineaMovil.find().populate(POP_EMPLEADO).lean(),
       cargarEmpleados(),
+      empresasPorEhr(),
     ])
-    res.json(armarResumen(lineas, emps))
+    res.json(armarResumen(lineas, emps, empresas))
   } catch (err) {
     next(err)
   }
@@ -74,10 +101,11 @@ lineasMovilesRouter.get('/resumen', canView, async (_req, res, next) => {
 
 lineasMovilesRouter.get('/', canView, async (req, res, next) => {
   try {
-    const lineas = await LineaMovil.find()
-      .populate('empleado_id', 'nombre codigo activo puesto departamento telefono')
-      .sort({ numero: 1 })
-      .lean()
+    const [lineas, empresas] = await Promise.all([
+      LineaMovil.find().populate(POP_EMPLEADO).sort({ numero: 1 }).lean(),
+      empresasPorEhr(),
+    ])
+    const recomendacionFiltro = String(req.query.recomendacion ?? '')
     const q = String(req.query.q ?? '').trim().toLowerCase()
     const asignacion = String(req.query.asignacion ?? '')
     const vencimiento = String(req.query.vencimiento ?? '')
@@ -90,6 +118,13 @@ lineasMovilesRouter.get('/', canView, async (req, res, next) => {
       if (asignacion === 'asignada' && !(emp && emp.activo !== false)) return false
       if (asignacion === 'sin_asignar' && emp) return false
       if (asignacion === 'inactivo' && !(emp && emp.activo === false)) return false
+      const rec = recomendarLinea({
+        tieneEmpleado: Boolean(emp),
+        activo: emp ? emp.activo !== false : null,
+        situacion: situacionVencimiento(l.fecha_vencimiento as Date | null, hoy),
+        estadoContrato: String(l.estado_contrato ?? ''),
+      })
+      if (recomendacionFiltro && rec.codigo !== recomendacionFiltro) return false
       if (q) {
         const blob = [l.numero, l.modelo_terminal, l.nombre_plan, l.nombre_cliente, emp?.nombre, emp?.codigo]
           .join(' ')
@@ -99,11 +134,7 @@ lineasMovilesRouter.get('/', canView, async (req, res, next) => {
       }
       return true
     })
-    res.json(data.map((l) => ({
-      ...l,
-      numero_formato: formatearNumero(String(l.numero)),
-      situacion: situacionVencimiento(l.fecha_vencimiento as Date | null, hoy),
-    })))
+    res.json(data.map((l) => enriquecerLinea(l, empresas, hoy)))
   } catch (err) {
     next(err)
   }
@@ -278,7 +309,7 @@ async function importar(req: Request, res: Response, next: NextFunction) {
 
 function camposLinea(body: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {}
-  for (const k of ['modelo_terminal', 'estado_contrato', 'nombre_plan', 'codigo_cliente', 'nombre_cliente', 'notas'] as const) {
+  for (const k of ['modelo_terminal', 'estado_contrato', 'nombre_plan', 'codigo_cliente', 'nombre_cliente', 'notas', 'observacion'] as const) {
     if (body[k] !== undefined) out[k] = String(body[k] ?? '').trim()
   }
   for (const k of ['fecha_activacion', 'fecha_renovacion', 'fecha_vencimiento'] as const) {
@@ -291,17 +322,57 @@ function camposLinea(body: Record<string, unknown>): Record<string, unknown> {
   return out
 }
 
+type EmpContexto = {
+  nombre?: string
+  codigo?: string
+  activo?: boolean
+  puesto?: string
+  departamento?: string
+  telefono?: string
+  datos_externos?: Record<string, unknown> | null
+  departamento_id?: {
+    nombre?: string
+    ehr_empresa_id?: number | null
+    empresa_id?: { nombre?: string } | string | null
+  } | string | null
+}
+
 type LineaLean = {
+  _id?: unknown
   numero: string
   nombre_plan?: string
   modelo_terminal?: string
   estado_contrato?: string
   fecha_vencimiento?: Date | null
   clave?: string
-  empleado_id?: { nombre?: string; codigo?: string; activo?: boolean; puesto?: string; departamento?: string } | null
+  observacion?: string
+  empleado_id?: EmpContexto | null
 }
 
-function armarResumen(lineas: LineaLean[], emps: EmpLean[]) {
+function enriquecerLinea(
+  l: LineaLean,
+  empresas: Map<number, string>,
+  hoy: Date,
+) {
+  const emp = l.empleado_id ?? null
+  const situacion = situacionVencimiento(l.fecha_vencimiento, hoy)
+  const recomendacion = recomendarLinea({
+    tieneEmpleado: Boolean(emp),
+    activo: emp ? emp.activo !== false : null,
+    situacion,
+    estadoContrato: String(l.estado_contrato ?? ''),
+  })
+  return {
+    ...l,
+    numero_formato: formatearNumero(String(l.numero)),
+    situacion,
+    departamento: nombreDepartamento(emp),
+    unidad_negocio: unidadDeNegocio(emp, empresas),
+    recomendacion,
+  }
+}
+
+function armarResumen(lineas: LineaLean[], emps: EmpLean[], empresas: Map<number, string>) {
   const hoy = new Date()
   const clavesLinea = new Set(lineas.map((l) => l.clave || claveTelefono(l.numero)))
   let asignadas = 0
@@ -418,5 +489,64 @@ function armarResumen(lineas: LineaLean[], emps: EmpLean[]) {
     vencidas_detalle: vencidasDetalle.slice(0, 25),
     inactivos_detalle: inactivosDetalle.slice(0, 25),
     maestro_sin_linea: maestroSinLinea.slice(0, 40),
+    ...cortesAnalisis(lineas, empresas, hoy),
+  }
+}
+
+function cortesAnalisis(lineas: LineaLean[], empresas: Map<number, string>, hoy: Date) {
+  type Grupo = {
+    nombre: string
+    total: number
+    asignadas: number
+    sin_asignar: number
+    cancelar: number
+    no_cancelar: number
+    reasignar: number
+  }
+  const deptos = new Map<string, Grupo>()
+  const unidades = new Map<string, Grupo>()
+  const sinAsignar: Array<Record<string, unknown>> = []
+  const conteo = { cancelar: 0, no_cancelar: 0, reasignar: 0, revisar: 0 }
+
+  const tomar = (map: Map<string, Grupo>, nombre: string, rec: string, asignada: boolean) => {
+    const g = map.get(nombre) ?? {
+      nombre, total: 0, asignadas: 0, sin_asignar: 0, cancelar: 0, no_cancelar: 0, reasignar: 0,
+    }
+    g.total++
+    if (asignada) g.asignadas++
+    else g.sin_asignar++
+    if (rec === 'cancelar') g.cancelar++
+    if (rec === 'no_cancelar') g.no_cancelar++
+    if (rec === 'reasignar') g.reasignar++
+    map.set(nombre, g)
+  }
+
+  for (const l of lineas) {
+    const row = enriquecerLinea(l, empresas, hoy)
+    const rec = row.recomendacion.codigo
+    conteo[rec]++
+    const asignada = Boolean(l.empleado_id)
+    tomar(deptos, row.departamento, rec, asignada)
+    tomar(unidades, row.unidad_negocio, rec, asignada)
+    if (!l.empleado_id) {
+      sinAsignar.push({
+        _id: l._id,
+        numero: row.numero_formato,
+        plan: l.nombre_plan ?? '',
+        modelo: l.modelo_terminal ?? '',
+        situacion: row.situacion,
+        vencimiento: l.fecha_vencimiento ?? null,
+        recomendacion: row.recomendacion,
+        observacion: l.observacion ?? '',
+      })
+    }
+  }
+
+  const orden = (a: Grupo, b: Grupo) => b.cancelar - a.cancelar || b.total - a.total
+  return {
+    recomendacion: conteo,
+    sin_asignar_detalle: sinAsignar,
+    por_departamento: [...deptos.values()].sort(orden),
+    por_unidad_negocio: [...unidades.values()].sort(orden),
   }
 }

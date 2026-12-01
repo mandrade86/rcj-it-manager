@@ -19,6 +19,8 @@ const LineaMovilSchema = new Schema(
     /** maestro = salió del cruce con el teléfono; manual = la eligió alguien. */
     origen_asignacion: { type: String, enum: ['maestro', 'manual', null], default: null },
     notas: { type: String, default: '' },
+    /** Comentario de quien administra las líneas (por qué se queda o se cancela). */
+    observacion: { type: String, default: '' },
   },
   { timestamps: true },
 )
