@@ -135,6 +135,92 @@ export async function fetchEmpresasMoneda(): Promise<{
   return res.json()
 }
 
+export type BiCecoPayload = {
+  anio_anterior: number
+  anio_actual: number
+  anio_presupuesto: number
+  meses_actual: number
+  total_anterior: number
+  total_actual: number
+  total_anualizado: number
+  total_recomendado: number
+  variacion_pct: number
+  moneda: 'USD'
+  empresa: string | null
+  empresas: string[]
+  vista: string
+  por_mes: Array<{ mes: string; anterior: number; actual: number }>
+  por_ceco: Array<{
+    ceco: string
+    monto_anterior: number
+    monto_actual: number
+    meses_actual: number
+    anualizado_actual: number
+    recomendado: number
+    variacion_pct: number
+    accion: 'mantener' | 'subir' | 'bajar' | 'revisar'
+    motivo: string
+  }>
+  contratos_detectados: Array<{
+    proveedor: string
+    ceco: string
+    meses: number
+    monto_anterior: number
+    monto_actual: number
+    monto_anual: number
+    registrado: boolean
+  }>
+  contratos: ContratoGastoIt[]
+}
+
+export type ContratoGastoIt = {
+  _id: string
+  proveedor: string
+  ceco: string
+  objeto: string
+  monto_anual: number
+  moneda: 'USD' | 'HNL'
+  fecha_inicio?: string | null
+  fecha_fin?: string | null
+  renovacion_automatica: boolean
+  estado: 'Vigente' | 'Por vencer' | 'Vencido' | 'En negociación'
+  notas: string
+  origen: 'manual' | 'sap'
+}
+
+export async function fetchBiCeco(params?: {
+  anio_actual?: number
+  anio_anterior?: number
+  empresa?: string
+}): Promise<BiCecoPayload> {
+  const q = new URLSearchParams()
+  if (params?.anio_actual != null) q.set('anio_actual', String(params.anio_actual))
+  if (params?.anio_anterior != null) q.set('anio_anterior', String(params.anio_anterior))
+  if (params?.empresa) q.set('empresa', params.empresa)
+  const suffix = q.toString() ? `?${q}` : ''
+  const res = await fetch(`/api/costos-it/bi-ceco${suffix}`)
+  if (!res.ok) throw new Error(await parseError(res))
+  return res.json() as Promise<BiCecoPayload>
+}
+
+export async function saveContratoGasto(
+  id: string | null,
+  body: Partial<ContratoGastoIt>,
+): Promise<ContratoGastoIt> {
+  const res = await fetch(id ? `/api/costos-it/contratos/${id}` : '/api/costos-it/contratos', {
+    method: id ? 'PUT' : 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(await parseError(res))
+  return res.json() as Promise<ContratoGastoIt>
+}
+
+export async function deleteContratoGasto(id: string): Promise<void> {
+  const res = await fetch(`/api/costos-it/contratos/${id}`, { method: 'DELETE' })
+  if (!res.ok) throw new Error(await parseError(res))
+}
+
 export async function saveEmpresasMoneda(
   items: Array<{ empresa: string; moneda: 'USD' | 'HNL' }>,
 ): Promise<{ items: Array<{ empresa: string; moneda: 'USD' | 'HNL' }> }> {

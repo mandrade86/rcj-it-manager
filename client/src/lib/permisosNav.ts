@@ -60,6 +60,7 @@ export const RUTA_PERMISOS: Record<string, string | string[]> = {
   '/it/gastos-control': 'it:gastos:ver',
   '/it/gastos-dashboard': 'it:gastos:ver',
   '/it/gastos-presupuesto': 'it:gastos:ver',
+  '/it/gastos-bi': 'it:gastos:ver',
   '/bi/costeo-muestras': 'bi:costeo:ver',
 }
 

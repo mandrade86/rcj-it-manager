@@ -264,6 +264,7 @@ export function AppSidebar() {
               { to: '/it/gastos-dashboard', label: 'Dashboard de Gastos', icon: BarChart3 },
               { to: '/it/gastos-presupuesto', label: 'Presupuesto IT', icon: Target },
               { to: '/it/gastos-control', label: 'Control gastos IT', icon: Wallet },
+              { to: '/it/gastos-bi', label: 'BI gastos y contratos', icon: ScrollText },
             ],
           } satisfies NavGroupDef,
         ]

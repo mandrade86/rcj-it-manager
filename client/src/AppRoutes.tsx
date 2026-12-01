@@ -35,6 +35,7 @@ import { CosteoMuestrasPage } from '@/pages/bi/CosteoMuestrasPage'
 import { CostosItPage } from '@/pages/gastos-it/CostosItPage'
 import { GastosDashboardPage } from '@/pages/gastos-it/GastosDashboardPage'
 import { GastosPresupuestoPage } from '@/pages/gastos-it/GastosPresupuestoPage'
+import { GastosBiCecoPage } from '@/pages/gastos-it/GastosBiCecoPage'
 import { ManualGuidePage } from '@/pages/manual/ManualGuidePage'
 import { ManualHubPage } from '@/pages/manual/ManualHubPage'
 import { DashboardPage } from '@/pages/dashboard/DashboardPage'
@@ -120,6 +121,7 @@ export function AppRoutes() {
             <Route path="it/gastos-control" element={<CostosItPage />} />
             <Route path="it/gastos-dashboard" element={<GastosDashboardPage />} />
             <Route path="it/gastos-presupuesto" element={<GastosPresupuestoPage />} />
+            <Route path="it/gastos-bi" element={<GastosBiCecoPage />} />
           </Route>
 
           <Route element={<ProtectedRoute permiso="it:arquitectura:ver" />}>

@@ -5,10 +5,12 @@ import { CostosItClasificacion } from '../db/models/CostosItClasificacion.js'
 import { requirePermiso } from '../middleware/requireAuth.js'
 import { isSapViewNotFoundError } from '../utils/sapBiQuery.js'
 import { CATEGORIAS_IT } from '../utils/costosItCategorize.js'
-import { fetchCostosItDashboard } from '../utils/sapCostosItBi.js'
+import { fetchCostosItDashboard, fetchCostosItFilasClasificadas } from '../utils/sapCostosItBi.js'
 import { fetchCostosItAnalisisCategoria } from '../utils/costosItAnalisisCategoria.js'
 import { buildGastosDashboard } from '../utils/gastosItDashboardMensual.js'
 import { fetchBudgetItSap } from '../utils/sapBudgetItBi.js'
+import { analizarBiCeco } from '../utils/gastosItBiCeco.js'
+import { ContratoGastoIt } from '../db/models/ContratoGastoIt.js'
 import { loadGastosItCategorias, ensureGastosItCategorias } from '../utils/gastosItCategorias.js'
 import { GastosItCategoriaConfig } from '../db/models/GastosItCategoriaConfig.js'
 import { GastosItPresupuesto } from '../db/models/GastosItPresupuesto.js'
@@ -411,6 +413,109 @@ costosItRouter.put('/presupuestos', canConfig, async (req, res, next) => {
       moneda,
       empresa: emp,
     })
+  } catch (err) {
+    respondCostosItError(err, res, next)
+  }
+})
+
+costosItRouter.get('/bi-ceco', canView, async (req, res, next) => {
+  try {
+    const ahora = new Date().getFullYear()
+    const anioActual = Number(req.query.anio_actual) || ahora
+    const anioAnterior = Number(req.query.anio_anterior) || anioActual - 1
+    const empresa = typeof req.query.empresa === 'string' ? req.query.empresa.trim() : ''
+    const [a, b, contratos] = await Promise.all([
+      fetchCostosItFilasClasificadas(anioAnterior),
+      fetchCostosItFilasClasificadas(anioActual),
+      ContratoGastoIt.find().sort({ proveedor: 1 }).lean(),
+    ])
+    const filas = [...a.filas, ...b.filas].filter((f) => !empresa || f.empresa === empresa)
+    const analisis = analizarBiCeco(filas, {
+      anioAnterior,
+      anioActual,
+      anioPresupuesto: anioActual + 1,
+    })
+    const clave = (p: string, c: string) => `${p.trim().toLowerCase()}|${c.trim().toLowerCase()}`
+    const registrados = new Set(contratos.map((c) => clave(String(c.proveedor), String(c.ceco ?? ''))))
+    res.json({
+      ...analisis,
+      moneda: 'USD',
+      empresas: [...new Set([...a.empresas, ...b.empresas])].sort((x, y) => x.localeCompare(y, 'es')),
+      empresa: empresa || null,
+      vista: b.vista || a.vista,
+      contratos: contratos.map((c) => ({
+        ...c,
+        registrado: true,
+      })),
+      contratos_detectados: analisis.contratos_detectados.map((d) => ({
+        ...d,
+        registrado: registrados.has(clave(d.proveedor, d.ceco)),
+      })),
+    })
+  } catch (err) {
+    respondCostosItError(err, res, next)
+  }
+})
+
+function camposContrato(body: Record<string, unknown>) {
+  const proveedor = String(body.proveedor ?? '').trim()
+  return {
+    proveedor,
+    ceco: String(body.ceco ?? '').trim(),
+    objeto: String(body.objeto ?? '').trim(),
+    monto_anual: Number(body.monto_anual) || 0,
+    moneda: body.moneda === 'HNL' ? 'HNL' : 'USD',
+    fecha_inicio: body.fecha_inicio ? new Date(String(body.fecha_inicio)) : null,
+    fecha_fin: body.fecha_fin ? new Date(String(body.fecha_fin)) : null,
+    renovacion_automatica: Boolean(body.renovacion_automatica),
+    estado: ['Vigente', 'Por vencer', 'Vencido', 'En negociación'].includes(String(body.estado))
+      ? String(body.estado)
+      : 'Vigente',
+    notas: String(body.notas ?? '').trim(),
+    origen: body.origen === 'sap' ? 'sap' : 'manual',
+  }
+}
+
+costosItRouter.post('/contratos', canConfig, async (req, res, next) => {
+  try {
+    const campos = camposContrato(req.body as Record<string, unknown>)
+    if (!campos.proveedor) {
+      res.status(400).json({ error: 'El proveedor es obligatorio' })
+      return
+    }
+    const doc = await ContratoGastoIt.create(campos)
+    res.status(201).json(doc)
+  } catch (err) {
+    respondCostosItError(err, res, next)
+  }
+})
+
+costosItRouter.put('/contratos/:id', canConfig, async (req, res, next) => {
+  try {
+    const campos = camposContrato(req.body as Record<string, unknown>)
+    if (!campos.proveedor) {
+      res.status(400).json({ error: 'El proveedor es obligatorio' })
+      return
+    }
+    const doc = await ContratoGastoIt.findByIdAndUpdate(req.params.id, campos, { new: true }).lean()
+    if (!doc) {
+      res.status(404).json({ error: 'Contrato no encontrado' })
+      return
+    }
+    res.json(doc)
+  } catch (err) {
+    respondCostosItError(err, res, next)
+  }
+})
+
+costosItRouter.delete('/contratos/:id', canConfig, async (req, res, next) => {
+  try {
+    const doc = await ContratoGastoIt.findByIdAndDelete(req.params.id).lean()
+    if (!doc) {
+      res.status(404).json({ error: 'Contrato no encontrado' })
+      return
+    }
+    res.json({ ok: true })
   } catch (err) {
     respondCostosItError(err, res, next)
   }
