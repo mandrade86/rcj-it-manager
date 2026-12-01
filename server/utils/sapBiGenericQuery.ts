@@ -308,6 +308,71 @@ async function queryMssqlGeneric(
   }
 }
 
+function guidPrivilegio(err: unknown): string | null {
+  const msg = err instanceof Error ? err.message : String(err)
+  const m = msg.match(/guid\s+'([A-Fa-f0-9]+)'/i)
+  return m?.[1] ?? null
+}
+
+function valorFila(row: Record<string, unknown>, clave: string): string {
+  const hit = Object.entries(row).find(([k]) => k.toLowerCase() === clave.toLowerCase())
+  return hit?.[1] == null ? '' : String(hit[1]).trim()
+}
+
+function esSi(value: string): boolean {
+  return /^(true|1|yes|y)$/i.test(value)
+}
+
+/** Traduce la fila de SYS.GET_INSUFFICIENT_PRIVILEGE_ERROR_DETAILS. */
+export function mensajePrivilegioInsuficiente(
+  guid: string,
+  row: Record<string, unknown> | null,
+): string {
+  if (!row) {
+    return (
+      `SAP HANA negó un permiso. El usuario de la conexión no pudo leer el detalle. `
+      + `En el tenant, con un usuario que tenga EXECUTE sobre el procedimiento: `
+      + `CALL SYS.GET_INSUFFICIENT_PRIVILEGE_ERROR_DETAILS('${guid}', ?);`
+    )
+  }
+  const usuario = valorFila(row, 'CHECKED_USER_NAME') || valorFila(row, 'SESSION_USER_NAME') || 'de la conexión'
+  const privilegio = valorFila(row, 'PRIVILEGE') || 'SELECT'
+  const schema = valorFila(row, 'SCHEMA_NAME')
+  const objeto = valorFila(row, 'OBJECT_NAME')
+  const tipo = valorFila(row, 'OBJECT_TYPE')
+  const destino = [schema, objeto].filter(Boolean).join('.')
+  const analitico = esSi(valorFila(row, 'IS_MISSING_ANALYTIC_PRIVILEGE'))
+  const grantOption = esSi(valorFila(row, 'IS_MISSING_GRANT_OPTION'))
+  if (analitico) {
+    return (
+      `Al usuario ${usuario} le falta el privilegio analítico de ${destino || 'la vista'}. `
+      + `Pide a basis que lo asigne en HANA. GUID ${guid}.`
+    )
+  }
+  const grant = destino
+    ? `GRANT ${privilegio} ON ${destino} TO ${usuario}${grantOption ? ' WITH GRANT OPTION' : ''};`
+    : `Falta el privilegio ${privilegio} para ${usuario}.`
+  return (
+    `Al usuario ${usuario} le falta ${privilegio} sobre ${destino || 'un objeto de SAP'}`
+    + `${tipo ? ` (${tipo})` : ''}. En HANA: ${grant} GUID ${guid}.`
+  )
+}
+
+async function detallePrivilegio(
+  conn: HanaConnection,
+  guid: string,
+): Promise<Record<string, unknown> | null> {
+  if (!/^[A-Fa-f0-9]+$/.test(guid)) return null
+  const result = await hanaExec(
+    conn,
+    `CALL SYS.GET_INSUFFICIENT_PRIVILEGE_ERROR_DETAILS('${guid}', ?)`,
+  )
+  let first: unknown = result[0]
+  if (Array.isArray(first)) first = first[0]
+  if (first && typeof first === 'object') return first as Record<string, unknown>
+  return null
+}
+
 async function queryHanaGeneric(
   cfg: SapBiCosteoConfig,
   viewName: string,
@@ -325,6 +390,11 @@ async function queryHanaGeneric(
     const query = `SELECT ${selectCols} FROM ${view}${whereSql}`
     const rows = await hanaExec(conn, query, params)
     return mapRows(rows, driver)
+  } catch (err) {
+    const guid = guidPrivilegio(err)
+    if (!guid) throw err
+    const row = await detallePrivilegio(conn, guid).catch(() => null)
+    throw new Error(mensajePrivilegioInsuficiente(guid, row))
   } finally {
     await hanaDisconnect(conn)
   }
