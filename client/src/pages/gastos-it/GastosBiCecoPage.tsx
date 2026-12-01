@@ -122,9 +122,9 @@ export function GastosBiCecoPage() {
 
   const chartCeco = (data?.por_ceco ?? []).slice(0, 8).map((c) => ({
     ceco: c.ceco.length > 18 ? `${c.ceco.slice(0, 16)}…` : c.ceco,
-    [String(data?.anio_anterior)]: c.monto_anterior,
-    [String(data?.anio_actual)]: c.anualizado_actual,
-    [`Presup. ${data?.anio_presupuesto}`]: c.recomendado,
+    anterior: c.monto_anterior,
+    actual: c.anualizado_actual,
+    presupuesto: c.recomendado,
   }))
 
   return (
@@ -187,9 +187,9 @@ export function GastosBiCecoPage() {
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip formatter={(v) => formatMoney(Number(v))} />
                 <Legend />
-                <Bar dataKey={String(data?.anio_anterior ?? 'anterior')} fill="#1F4E79" />
-                <Bar dataKey={String(data?.anio_actual ?? 'actual')} fill="#70AD47" />
-                <Bar dataKey={`Presup. ${data?.anio_presupuesto ?? ''}`} fill="#002060" />
+                <Bar dataKey="anterior" name={String(data?.anio_anterior ?? '')} fill="#1F4E79" />
+                <Bar dataKey="actual" name={String(data?.anio_actual ?? '')} fill="#70AD47" />
+                <Bar dataKey="presupuesto" name={`Presup. ${data?.anio_presupuesto ?? ''}`} fill="#002060" />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
