@@ -141,6 +141,48 @@ export async function usuarioIdDesdeEmpleado(empleadoId: string | null | undefin
 /**
  * Avisa cuando se asigna (o reasigna) una tarea a un empleado con usuario en el portal.
  */
+/**
+ * Aviso de atraso al encargado del proyecto. Una vez por proyecto y por día,
+ * para no llenar la campana cada vez que se abre el análisis.
+ */
+export async function alertarEncargadosAtraso(filas: Array<{
+  _id: string
+  nombre: string
+  dias_atraso: number
+  atrasadas: number
+  resumen: string
+  encargado_id: string | null
+}>): Promise<number> {
+  const inicioHoy = new Date()
+  inicioHoy.setHours(0, 0, 0, 0)
+  let enviadas = 0
+  for (const f of filas) {
+    if (!f.encargado_id || !mongoose.isValidObjectId(f.encargado_id)) continue
+    if (f.dias_atraso <= 0 && f.atrasadas <= 0) continue
+    const href = `/proyectos/${encodeURIComponent(f._id)}`
+    const ya = await Notificacion.findOne({
+      usuario_id: f.encargado_id,
+      tipo: 'proyecto_atraso',
+      href,
+      createdAt: { $gte: inicioHoy },
+    }).select('_id').lean()
+    if (ya) continue
+    const titulo = f.dias_atraso > 0
+      ? `${f.nombre} lleva ${f.dias_atraso} día${f.dias_atraso === 1 ? '' : 's'} de atraso`
+      : `${f.nombre} tiene tareas vencidas`
+    await Notificacion.create({
+      usuario_id: f.encargado_id,
+      tipo: 'proyecto_atraso',
+      titulo,
+      detalle: f.resumen,
+      href,
+      creado_por: 'Análisis de proyectos',
+    })
+    enviadas++
+  }
+  return enviadas
+}
+
 export async function notificarAsignacionTarea(opts: {
   tareaId: string
   tareaNombre: string

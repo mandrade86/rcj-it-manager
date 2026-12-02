@@ -18,6 +18,7 @@ import { LoginPage } from '@/pages/auth/LoginPage'
 import { ProyectoDetailPage } from '@/pages/proyectos/ProyectoDetailPage'
 import { ProyectoFormPage } from '@/pages/proyectos/ProyectoFormPage'
 import { ProyectosPage } from '@/pages/proyectos/ProyectosPage'
+import { AnalisisProyectosPage } from '@/pages/proyectos/AnalisisProyectosPage'
 import { ReportesPage } from '@/pages/reportes/ReportesPage'
 import { DepartamentosPage } from '@/pages/maestros/DepartamentosPage'
 import { MetasPage } from '@/pages/maestros/MetasPage'
@@ -79,6 +80,10 @@ export function AppRoutes() {
           </Route>
           <Route element={<ProtectedRoute permiso="roles:ver" />}>
             <Route path="admin/auditoria" element={<AuditoriaPage />} />
+          </Route>
+
+          <Route element={<ProtectedRoute permiso="*" />}>
+            <Route path="proyectos/analisis" element={<AnalisisProyectosPage />} />
           </Route>
 
           <Route element={<ProtectedRoute permiso="proyectos:ver" />}>

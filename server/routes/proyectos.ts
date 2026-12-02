@@ -1,6 +1,9 @@
 import fs from 'fs'
 import path from 'path'
 import { Router, type Request } from 'express'
+
+import { requirePermiso } from '../middleware/requireAuth.js'
+import { analizarProyectos } from '../utils/analisisProyectos.js'
 import mongoose from 'mongoose'
 import multer from 'multer'
 import xlsx from 'xlsx'
@@ -26,7 +29,7 @@ import {
 } from '../utils/proyectoPermisos.js'
 import { ADJUNTOS_TAREAS_DIR } from '../utils/multerAdjuntosTareas.js'
 import { ADJUNTOS_PROYECTOS_DIR, uploadAdjuntoProyectoRiesgo } from '../utils/multerAdjuntosProyectos.js'
-import { notificarAgregadoAProyecto } from '../utils/notificaciones.js'
+import { alertarEncargadosAtraso, notificarAgregadoAProyecto } from '../utils/notificaciones.js'
 import { calcularRiesgo } from '../utils/proyectoRiesgo.js'
 import {
   PROYECTO_EXCEL_COLS,
@@ -744,6 +747,31 @@ proyectosRouter.get('/reporte-status', async (req, res, next) => {
     }
 
     res.json(result)
+  } catch (err) {
+    next(err)
+  }
+})
+
+proyectosRouter.get('/analisis', requirePermiso('*'), async (_req, res, next) => {
+  try {
+    const [proyectos, tareas] = await Promise.all([
+      Proyecto.find().select('nombre estado porcentaje_avance fase fases fecha_fin responsable usuario_id').lean(),
+      Tarea.find({ proyecto_id: { $nin: [null, ''] } })
+        .select('proyecto_id fase estado porcentaje fecha_fin')
+        .lean(),
+    ])
+    const analisis = analizarProyectos(
+      proyectos.map((p) => ({ ...p, _id: String(p._id) })),
+      tareas.map((t) => ({
+        proyecto_id: t.proyecto_id ? String(t.proyecto_id) : null,
+        fase: t.fase ?? null,
+        estado: t.estado,
+        porcentaje: t.porcentaje,
+        fecha_fin: t.fecha_fin,
+      })),
+    )
+    const alertas_enviadas = await alertarEncargadosAtraso(analisis.proyectos)
+    res.json({ ...analisis, alertas_enviadas })
   } catch (err) {
     next(err)
   }

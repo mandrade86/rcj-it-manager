@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { esDepartamentoIT, fasePrincipal, normalizeFases } from './proyectoFases.js'
+import { esDepartamentoIT, fasePrincipal, normalizarFaseTarea, normalizeFases } from './proyectoFases.js'
 
 describe('normalizeFases', () => {
   it('acepta lista, número y texto, sin duplicados y ordenado', () => {
@@ -13,6 +13,14 @@ describe('normalizeFases', () => {
     expect(normalizeFases([0, 4, 'x', null])).toEqual([])
     expect(normalizeFases(null)).toEqual([])
     expect(normalizeFases('')).toEqual([])
+  })
+})
+
+describe('normalizarFaseTarea', () => {
+  it('solo acepta una fase que el proyecto tenga', () => {
+    expect(normalizarFaseTarea(2, [1, 2])).toEqual({ fase: 2 })
+    expect(normalizarFaseTarea('', [1])).toEqual({ fase: null })
+    expect(normalizarFaseTarea(3, [1, 2]).error).toMatch(/no incluye la fase 3/)
   })
 })
 

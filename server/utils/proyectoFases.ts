@@ -12,6 +12,26 @@ export function normalizeFases(raw: unknown): number[] {
   return [...out].sort((a, b) => a - b)
 }
 
+/**
+ * Fase de una tarea. Si el proyecto tiene fases, la tarea solo puede usar una de esas.
+ * Sin valor, la tarea queda sin fase.
+ */
+export function normalizarFaseTarea(
+  raw: unknown,
+  fasesProyecto: number[],
+): { fase: number | null; error?: string } {
+  if (raw == null || raw === '') return { fase: null }
+  const n = typeof raw === 'number' ? raw : Number(String(raw).trim())
+  if (!(FASES_VALIDAS as readonly number[]).includes(n)) {
+    return { fase: null, error: 'La fase de la tarea no es válida.' }
+  }
+  const permitidas = normalizeFases(fasesProyecto)
+  if (permitidas.length && !permitidas.includes(n)) {
+    return { fase: null, error: `Este proyecto no incluye la fase ${n}.` }
+  }
+  return { fase: n }
+}
+
 /** Fase principal (la menor) para compatibilidad con vistas que usan un solo valor. */
 export function fasePrincipal(fases: number[]): number | null {
   return fases.length ? fases[0]! : null

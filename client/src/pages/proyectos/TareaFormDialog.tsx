@@ -40,13 +40,18 @@ type FormState = {
   porcentaje: string
   depende_de_ids: string[]
   tags: string[]
+  fase: string
 }
 
 /**
  * Valores iniciales de una tarea nueva: inicia con el proyecto y, por defecto,
  * termina con él (si el fin del proyecto no es anterior al inicio).
  */
-function emptyForm(inicioProyecto?: string | null, finProyecto?: string | null): FormState {
+function emptyForm(
+  inicioProyecto?: string | null,
+  finProyecto?: string | null,
+  fases: number[] = [],
+): FormState {
   const fecha_inicio = isoDia(inicioProyecto) || hoyIso()
   const finProy = isoDia(finProyecto)
   const fecha_fin = finProy && finProy >= fecha_inicio ? finProy : finDesdeDuracion(fecha_inicio, 5)
@@ -65,6 +70,7 @@ function emptyForm(inicioProyecto?: string | null, finProyecto?: string | null):
     porcentaje: '0',
     depende_de_ids: [],
     tags: [],
+    fase: fases.length === 1 ? String(fases[0]) : '',
   }
 }
 
@@ -79,7 +85,7 @@ function duracionDeTarea(t: Tarea): string {
   return ''
 }
 
-function fromTarea(t: Tarea): FormState {
+function fromTarea(t: Tarea, fases: number[] = []): FormState {
   return {
     nombre: t.nombre,
     descripcion: t.descripcion ?? '',
@@ -97,6 +103,7 @@ function fromTarea(t: Tarea): FormState {
     porcentaje: String(t.porcentaje ?? 0),
     depende_de_ids: [...(t.depende_de_ids ?? [])],
     tags: [...(t.tags ?? [])],
+    fase: t.fase != null ? String(t.fase) : fases.length === 1 ? String(fases[0]) : '',
   }
 }
 
@@ -116,6 +123,8 @@ type Props = {
   proyectoInicio?: string | null
   /** Fecha fin del proyecto. Es el fin por defecto de las tareas nuevas. */
   proyectoFin?: string | null
+  /** Fases del proyecto. La tarea se asigna a una de ellas. */
+  fasesProyecto?: number[]
   editing: Tarea | null
   tareasProyecto: Tarea[]
   /** Empleados del equipo del proyecto. La asignación solo ofrece esta lista. */
@@ -130,13 +139,14 @@ export function TareaFormDialog({
   proyectoEje,
   proyectoInicio,
   proyectoFin,
+  fasesProyecto = [],
   editing,
   tareasProyecto,
   equipoEmpleadoIds,
   onSave,
 }: Props) {
   const [form, setForm] = useState<FormState>(() =>
-    editing ? fromTarea(editing) : emptyForm(proyectoInicio, proyectoFin),
+    editing ? fromTarea(editing, fasesProyecto) : emptyForm(proyectoInicio, proyectoFin, fasesProyecto),
   )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -171,12 +181,15 @@ export function TareaFormDialog({
     })
   }
 
+  const fasesKey = fasesProyecto.join(',')
   useEffect(() => {
     if (!open) return
-    setForm(editing ? fromTarea(editing) : emptyForm(proyectoInicio, proyectoFin))
+    setForm(editing ? fromTarea(editing, fasesProyecto) : emptyForm(proyectoInicio, proyectoFin, fasesProyecto))
     setError(null)
     setMasOpciones(false)
-  }, [open, editing, proyectoInicio, proyectoFin])
+    // fasesKey evita reiniciar el formulario si el padre recrea el arreglo de fases.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editing, proyectoInicio, proyectoFin, fasesKey])
 
   useEffect(() => {
     let alive = true
@@ -228,6 +241,10 @@ export function TareaFormDialog({
       setError('Indica la fecha fin.')
       return
     }
+    if (fasesProyecto.length > 0 && !form.fase) {
+      setError('Elige la fase de esta tarea.')
+      return
+    }
     if (form.fecha_inicio && form.fecha_fin && form.fecha_fin < form.fecha_inicio) {
       setError('La fecha fin no puede ser anterior al inicio.')
       return
@@ -248,6 +265,7 @@ export function TareaFormDialog({
         eje: proyectoEje,
         depende_de_ids: form.depende_de_ids,
         tags: form.tags,
+        fase: form.fase ? Number(form.fase) : null,
         duracion_dias: (() => {
           const n = Math.floor(Number(form.duracion_dias))
           return Number.isFinite(n) && n >= 1 ? n : null
@@ -292,6 +310,23 @@ export function TareaFormDialog({
               placeholder="¿Qué hay que hacer?"
             />
           </div>
+          {fasesProyecto.length > 0 && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="t-fase">Fase</Label>
+              <select
+                id="t-fase"
+                className={selectClass}
+                required
+                value={form.fase}
+                onChange={(e) => setForm((s) => ({ ...s, fase: e.target.value }))}
+              >
+                <option value="">Elegir fase</option>
+                {fasesProyecto.map((f) => (
+                  <option key={f} value={f}>Fase {f}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="grid gap-1.5">
             <Label htmlFor="t-resp">Responsable</Label>
             <EmpleadoSearchSelect

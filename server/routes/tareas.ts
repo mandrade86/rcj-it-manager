@@ -9,6 +9,7 @@ import { Empleado } from '../db/models/Empleado.js'
 import { Proyecto } from '../db/models/Proyecto.js'
 import { Tarea } from '../db/models/Tarea.js'
 import { recalcularAvanceProyecto } from '../utils/proyectoAvance.js'
+import { normalizarFaseTarea, normalizeFases } from '../utils/proyectoFases.js'
 import { estadoTareaPermitido } from '../utils/tareaEstados.js'
 import {
   esColumnaKanban,
@@ -154,6 +155,18 @@ async function resolverResponsableId(nombre: string | undefined): Promise<string
     activo: true,
   }).select('_id').lean() as { _id: mongoose.Types.ObjectId } | null
   return emp?._id ? String(emp._id) : null
+}
+
+function asignarFaseTarea(
+  body: Record<string, unknown>,
+  proyecto: { fase?: number | null; fases?: number[] | null } | null,
+): string | null {
+  if (!('fase' in body)) return null
+  const fases = normalizeFases(proyecto?.fases?.length ? proyecto.fases : proyecto?.fase)
+  const r = normalizarFaseTarea(body.fase, fases)
+  if (r.error) return r.error
+  body.fase = r.fase
+  return null
 }
 
 function sanitizeMontoField(body: Record<string, unknown>, key: 'monto_asignado' | 'monto_ejecutado') {
@@ -337,9 +350,16 @@ tareasRouter.post('/', async (req, res, next) => {
     let inicioProyecto: unknown = null
     let finProyecto: unknown = null
     if (proyectoId) {
-      const proyecto = await Proyecto.findById(proyectoId).select('fecha_inicio fecha_fin').lean()
+      const proyecto = await Proyecto.findById(proyectoId).select('fecha_inicio fecha_fin fase fases').lean()
       inicioProyecto = proyecto?.fecha_inicio ?? null
       finProyecto = proyecto?.fecha_fin ?? null
+      const faseErr = asignarFaseTarea(body, proyecto)
+      if (faseErr) {
+        res.status(400).json({ error: faseErr })
+        return
+      }
+    } else {
+      delete body.fase
     }
     aplicarFechasAlCrear(body, inicioProyecto, finProyecto)
     if (proyectoId && 'depende_de_ids' in body) {
@@ -892,6 +912,16 @@ tareasRouter.put('/:id', async (req, res, next) => {
 
     if ('tags' in rest) {
       rest.tags = normalizeTareaTags(rest.tags)
+    }
+    if ('fase' in rest) {
+      const proyecto = prev.proyecto_id
+        ? await Proyecto.findById(prev.proyecto_id).select('fase fases').lean()
+        : null
+      const faseErr = asignarFaseTarea(rest, proyecto)
+      if (faseErr) {
+        res.status(400).json({ error: faseErr })
+        return
+      }
     }
     sanitizeMontoField(rest, 'monto_asignado')
     sanitizeMontoField(rest, 'monto_ejecutado')

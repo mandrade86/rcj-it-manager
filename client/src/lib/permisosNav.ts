@@ -67,6 +67,7 @@ export const RUTA_PERMISOS: Record<string, string | string[]> = {
 export function permisoParaRuta(pathname: string): string | string[] | undefined {
   if (pathname === '/proyectos/nuevo') return RUTA_PERMISOS['/proyectos/nuevo']
   if (/^\/proyectos\/.+\/editar$/.test(pathname)) return 'proyectos:editar'
+  if (pathname === '/proyectos/analisis') return '*'
   if (/^\/proyectos\/.+/.test(pathname)) return 'proyectos:ver'
   if (/^\/equipo\/.+\/evaluaciones/.test(pathname)) return 'equipo:ver'
   if (/^\/equipo\/.+/.test(pathname)) return 'equipo:ver'

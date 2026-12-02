@@ -632,6 +632,11 @@ export function ProyectoDetailView({
                           <div className="min-w-0 flex-1">
                             <p className={cn('font-medium leading-snug', salud !== 'ok' && 'text-red-900')}>
                               {t.nombre}
+                              {t.fase != null && (
+                                <Badge variant="outline" className="ml-2 align-middle text-[9px]">
+                                  Fase {t.fase}
+                                </Badge>
+                              )}
                               {etiquetaSalud && (
                                 <Badge
                                   variant="outline"
@@ -1090,6 +1095,7 @@ export function ProyectoDetailView({
           proyectoEje={proyecto.eje ?? ''}
           proyectoInicio={proyecto.fecha_inicio}
           proyectoFin={proyecto.fecha_fin}
+          fasesProyecto={proyectoFases(proyecto)}
           editing={tareaEditing}
           tareasProyecto={tareas}
           equipoEmpleadoIds={empleadoIdsDelEquipo(proyecto)}

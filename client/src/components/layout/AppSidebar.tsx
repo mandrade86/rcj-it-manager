@@ -252,7 +252,15 @@ export function AppSidebar() {
 
   const navGroups: NavGroupDef[] = [
     ...navGroupsBase
-      .map((g) => ({ ...g, items: g.items.filter(puedeVerItem) }))
+      .map((g) => ({
+        ...g,
+        items: [
+          ...g.items.filter(puedeVerItem),
+          ...(g.id === 'pm' && hasPermiso('*')
+            ? [{ to: '/proyectos/analisis', label: 'Análisis de proyectos', icon: BarChart3 } satisfies NavItemDef]
+            : []),
+        ],
+      }))
       .filter((g) => g.items.length > 0),
     ...(mostrarGastosIt
       ? [

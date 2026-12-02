@@ -28,6 +28,8 @@ const ComentarioTareaSchema = new Schema(
 const TareaSchema = new Schema(
   {
     proyecto_id: { type: String, ref: 'Proyecto', default: null, index: true },
+    /** Fase del proyecto (1, 2 o 3) a la que pertenece la tarea. */
+    fase: { type: Number, default: null },
     nombre: { type: String, required: true },
     descripcion: { type: String },
     /** Nombre del responsable (texto). Se mantiene por compatibilidad. */

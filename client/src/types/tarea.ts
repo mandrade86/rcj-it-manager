@@ -23,6 +23,8 @@ export type TareaComentario = {
 export type Tarea = {
   _id: string
   proyecto_id: string
+  /** Fase del proyecto a la que pertenece la tarea. */
+  fase?: number | null
   nombre: string
   descripcion?: string | null
   responsable?: string | null

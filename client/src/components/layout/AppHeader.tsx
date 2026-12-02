@@ -29,6 +29,7 @@ const titles: Record<string, string> = {
   '/admin/auditoria': 'Auditoría',
   '/resumen-departamento': 'Resumen metas y plan',
   '/proyectos': 'Proyectos',
+  '/proyectos/analisis': 'Análisis de proyectos',
   '/reportes': 'Reportería',
   '/proyectos-reporte-semanal': 'Reportería',
   '/proyectos/roadmap': 'Roadmap de proyectos',
