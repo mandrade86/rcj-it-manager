@@ -10,7 +10,7 @@ export function esColumnaKanban(v: unknown): v is KanbanColumna {
 
 export function columnaKanbanDeEstado(estado: string): KanbanColumna {
   if (estado === 'Completado') return 'done'
-  if (estado === 'En progreso') return 'in_progress'
+  if (estado === 'En progreso' || estado === 'Pruebas') return 'in_progress'
   return 'todo'
 }
 

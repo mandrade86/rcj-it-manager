@@ -97,6 +97,7 @@ export function TareasTablaBoard({
 }: Props) {
   const [busqueda, setBusqueda] = useState('')
   const [filtroPersona, setFiltroPersona] = useState('todas')
+  const [soloVencidas, setSoloVencidas] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [addingGrupo, setAddingGrupo] = useState<BoardGrupoId | null>(null)
   const [draftNombre, setDraftNombre] = useState('')
@@ -150,9 +151,15 @@ export function TareasTablaBoard({
     return [...set].sort((a, b) => a.localeCompare(b, 'es'))
   }, [tareas])
 
+  const vencidasCount = useMemo(
+    () => tareas.filter((t) => evaluarSaludTarea(t, mapa) === 'atrasada').length,
+    [tareas, mapa],
+  )
+
   const filtradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
     return tareas.filter((t) => {
+      if (soloVencidas && evaluarSaludTarea(t, mapa) !== 'atrasada') return false
       if (filtroPersona !== 'todas' && (t.responsable ?? '').trim() !== filtroPersona) {
         return false
       }
@@ -164,7 +171,7 @@ export function TareasTablaBoard({
         || (t.tags ?? []).some((tag) => tag.toLowerCase().includes(q))
       )
     })
-  }, [tareas, busqueda, filtroPersona])
+  }, [tareas, busqueda, filtroPersona, soloVencidas, mapa])
 
   const porGrupo = useMemo(() => {
     const out: Record<BoardGrupoId, Tarea[]> = {
@@ -180,7 +187,7 @@ export function TareasTablaBoard({
     return out
   }, [filtradas, catalog])
 
-  const hayFiltros = Boolean(busqueda.trim()) || filtroPersona !== 'todas'
+  const hayFiltros = Boolean(busqueda.trim()) || filtroPersona !== 'todas' || soloVencidas
 
   async function patchTarea(id: string, patch: Record<string, unknown>) {
     setBusyId(id)
@@ -319,8 +326,21 @@ export function TareasTablaBoard({
           ) : undefined
         }
         filterSlot={
-          personas.length > 0 ? (
-            <div className="flex items-center gap-1.5 text-xs" style={{ color: BOARD.text }}>
+          <div className="flex items-center gap-1.5 text-xs" style={{ color: BOARD.text }}>
+            <button
+              type="button"
+              className="h-8 rounded-md border px-2 text-xs"
+              style={{
+                borderColor: soloVencidas ? '#c00000' : BOARD.border,
+                background: soloVencidas ? '#fde8e8' : 'transparent',
+                color: soloVencidas ? '#c00000' : BOARD.text,
+              }}
+              onClick={() => setSoloVencidas((v) => !v)}
+            >
+              Vencidas{vencidasCount > 0 ? ` (${vencidasCount})` : ''}
+            </button>
+            {personas.length > 0 && (
+            <>
               <UserRound className="size-3.5" style={{ color: BOARD.muted }} />
               <select
                 className="h-8 rounded-md border bg-transparent px-2 text-xs outline-none"
@@ -335,8 +355,9 @@ export function TareasTablaBoard({
                   </option>
                 ))}
               </select>
-            </div>
-          ) : undefined
+            </>
+            )}
+          </div>
         }
         right={
           <div className="flex items-center gap-2">

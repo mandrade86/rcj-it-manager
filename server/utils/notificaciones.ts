@@ -183,6 +183,42 @@ export async function alertarEncargadosAtraso(filas: Array<{
   return enviadas
 }
 
+/** Correo y aviso en la app al responsable cuando alguien comenta su tarea. */
+export async function notificarComentarioTarea(opts: {
+  tareaId: string
+  tareaNombre: string
+  proyectoId?: string | null
+  proyectoNombre?: string
+  responsableEmpleadoId: string | null | undefined
+  texto: string
+  actor: Actor
+}): Promise<void> {
+  try {
+    const usuarioId = await usuarioIdDesdeEmpleado(opts.responsableEmpleadoId)
+    if (!usuarioId) {
+      console.log(`[notif] comentario en tarea ${opts.tareaId}: responsable sin usuario de portal`)
+      return
+    }
+    const actorNombre = opts.actor.nombre || 'Alguien'
+    const href = opts.proyectoId
+      ? `/proyectos/${encodeURIComponent(opts.proyectoId)}`
+      : '/mis-tareas'
+    const proyectoTxt = opts.proyectoNombre ? ` en "${opts.proyectoNombre}"` : ''
+    const recorte = opts.texto.length > 400 ? `${opts.texto.slice(0, 400)}…` : opts.texto
+    await enviarAvisoUsuarios({
+      usuarioIds: [usuarioId],
+      actor: opts.actor,
+      tipo: 'tarea_comentario',
+      titulo: `PMO Personal: comentario en ${opts.tareaNombre}`,
+      detalle: `${actorNombre}: ${recorte}`,
+      href,
+      mensaje: `${actorNombre} comentó en la tarea "${opts.tareaNombre}"${proyectoTxt}: ${recorte}`,
+    })
+  } catch (err) {
+    console.warn('[notif] error al notificar comentario de tarea:', err)
+  }
+}
+
 export async function notificarAsignacionTarea(opts: {
   tareaId: string
   tareaNombre: string

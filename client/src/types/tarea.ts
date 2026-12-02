@@ -1,4 +1,4 @@
-export type TareaEstado = 'Pendiente' | 'En progreso' | 'Completado' | 'Bloqueado'
+export type TareaEstado = 'Pendiente' | 'En progreso' | 'Pruebas' | 'Completado' | 'Bloqueado'
 export type TareaPrioridad = 'Alta' | 'Media' | 'Baja'
 
 export type TareaAdjunto = {

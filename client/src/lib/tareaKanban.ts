@@ -11,13 +11,13 @@ export const KANBAN_COLUMNAS: {
   subtitulo: string
 }[] = [
   { id: 'todo', titulo: 'To Do', subtitulo: 'Pendiente / Bloqueado' },
-  { id: 'in_progress', titulo: 'In Progress', subtitulo: 'En progreso' },
+  { id: 'in_progress', titulo: 'In Progress', subtitulo: 'En progreso / Pruebas' },
   { id: 'done', titulo: 'Done', subtitulo: 'Completado' },
 ]
 
 export function columnaKanbanDeEstado(estado: TareaEstado): KanbanColumna {
   if (estado === 'Completado') return 'done'
-  if (estado === 'En progreso') return 'in_progress'
+  if (estado === 'En progreso' || estado === 'Pruebas') return 'in_progress'
   return 'todo'
 }
 

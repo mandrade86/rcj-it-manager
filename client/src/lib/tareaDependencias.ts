@@ -28,6 +28,8 @@ export function estadoTareaColor(estado: TareaEstado): string {
       return 'bg-[var(--lime-lt)] text-[var(--navy)] border-[var(--lime)]/40'
     case 'En progreso':
       return 'bg-[var(--blue-lt)] text-[var(--navy)] border-[var(--navy)]/20'
+    case 'Pruebas':
+      return 'bg-[#ede7f6] text-[#4527a0] border-[#4527a0]/30'
     case 'Bloqueado':
       return 'bg-destructive/10 text-destructive border-destructive/30'
     default:

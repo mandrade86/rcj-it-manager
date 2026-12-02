@@ -41,8 +41,13 @@ export function TareasPanel({
   selectedId,
 }: Props) {
   const user = useAuthStore((s) => s.user)
+  const [soloVencidas, setSoloVencidas] = useState(false)
   const mapa = useMemo(() => mapaTareas(tareas), [tareas])
-  const grupos = useMemo(() => agruparTareasKanban(tareas), [tareas])
+  const visibles = useMemo(
+    () => (soloVencidas ? tareas.filter((t) => evaluarSaludTarea(t, mapa) === 'atrasada') : tareas),
+    [tareas, soloVencidas, mapa],
+  )
+  const grupos = useMemo(() => agruparTareasKanban(visibles), [visibles])
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<KanbanColumna | null>(null)
   const [movingId, setMovingId] = useState<string | null>(null)
@@ -108,6 +113,16 @@ export function TareasPanel({
             <span className="size-2.5 rounded-sm border border-red-600 bg-red-100" />
             Atrasada
           </span>
+          <button
+            type="button"
+            className={cn(
+              'rounded-md border px-2 py-0.5',
+              soloVencidas ? 'border-red-600 bg-red-100 font-medium text-red-700' : 'border-border',
+            )}
+            onClick={() => setSoloVencidas((v) => !v)}
+          >
+            Vencidas{resumenSalud.atrasadas > 0 ? ` (${resumenSalud.atrasadas})` : ''}
+          </button>
           {(resumenSalud.atrasadas > 0 || resumenSalud.enRiesgo > 0) && (
             <span className="rounded-md bg-red-50 px-2 py-0.5 font-medium text-red-700">
               {resumenSalud.atrasadas > 0 && `${resumenSalud.atrasadas} atrasada(s)`}

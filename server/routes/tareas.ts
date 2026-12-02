@@ -28,7 +28,7 @@ import {
 import { generarReporteSemanalTareas } from '../utils/reporteSemanalTareas.js'
 import { normalizeTareaTags, parseTagsFromExcel } from '../utils/tareaTags.js'
 import { aplicarFechasAlCrear } from '../utils/fechasTarea.js'
-import { notificarAsignacionTarea } from '../utils/notificaciones.js'
+import { notificarAsignacionTarea, notificarComentarioTarea } from '../utils/notificaciones.js'
 
 export const tareasRouter = Router()
 
@@ -1012,7 +1012,7 @@ tareasRouter.post('/:id/comentarios', async (req, res, next) => {
       return
     }
 
-    const tarea = await Tarea.findById(id).select('proyecto_id comentarios')
+    const tarea = await Tarea.findById(id).select('proyecto_id nombre responsable_id comentarios')
     if (!tarea) {
       res.status(404).json({ error: 'Tarea no encontrada' })
       return
@@ -1026,6 +1026,21 @@ tareasRouter.post('/:id/comentarios', async (req, res, next) => {
     tarea.comentarios.push(comentario)
     await tarea.save()
     const saved = tarea.comentarios[tarea.comentarios.length - 1]
+    if (req.user && tarea.responsable_id) {
+      const proyectoId = tarea.proyecto_id ? String(tarea.proyecto_id) : null
+      const proy = proyectoId
+        ? await Proyecto.findById(proyectoId).select('nombre').lean() as { nombre?: string } | null
+        : null
+      void notificarComentarioTarea({
+        tareaId: id,
+        tareaNombre: String(tarea.nombre ?? 'Tarea'),
+        proyectoId,
+        proyectoNombre: proy?.nombre,
+        responsableEmpleadoId: String(tarea.responsable_id),
+        texto,
+        actor: { _id: String(req.user._id), nombre: req.user.nombre },
+      })
+    }
     res.status(201).json(saved)
   } catch (err) {
     next(err)

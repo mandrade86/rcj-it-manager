@@ -15,6 +15,7 @@ const CLAVE = 'tarea_estados'
 export const ESTADOS_BASE: TareaEstadoDef[] = [
   { clave: 'Pendiente', etiqueta: 'Pendiente', color: '#9ca3af', grupo: 'por_hacer', sistema: true },
   { clave: 'En progreso', etiqueta: 'En curso', color: '#c9a227', grupo: 'en_curso', sistema: true },
+  { clave: 'Pruebas', etiqueta: 'Pruebas', color: '#4527a0', grupo: 'en_curso', sistema: true },
   { clave: 'Bloqueado', etiqueta: 'Detenido', color: '#c00000', grupo: 'detenido', sistema: true },
   { clave: 'Completado', etiqueta: 'Listo', color: '#70ad47', grupo: 'listo', sistema: true },
 ]
