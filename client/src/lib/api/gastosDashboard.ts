@@ -105,6 +105,7 @@ export async function saveGastosPresupuestos(body: {
   mes: number
   empresa: string
   items: Array<{ cuenta: string; cuenta_nombre?: string; monto: number }>
+  alcance?: string[]
 }): Promise<{ presupuestos: GastosItPresupuesto[]; moneda: 'USD' | 'HNL'; empresa: string }> {
   const res = await fetch('/api/costos-it/presupuestos', {
     method: 'PUT',

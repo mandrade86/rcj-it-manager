@@ -8,6 +8,9 @@ export type CostosItFieldMap = {
   empresa?: string
   categoria_origen?: string
   departamento?: string
+  ceco_2?: string
+  ceco_3?: string
+  ceco_4?: string
   tipo?: string
 }
 

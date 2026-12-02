@@ -172,6 +172,9 @@ export async function getCostosItFields(
       ...saved,
       proveedor: sugerido.proveedor ?? saved.proveedor,
       categoria_origen: sugerido.categoria_origen ?? saved.categoria_origen,
+      ceco_2: sugerido.ceco_2,
+      ceco_3: sugerido.ceco_3,
+      ceco_4: sugerido.ceco_4,
     }
     if (fields.proveedor !== saved.proveedor || fields.categoria_origen !== saved.categoria_origen) {
       await saveCostosItConfig({ fields })

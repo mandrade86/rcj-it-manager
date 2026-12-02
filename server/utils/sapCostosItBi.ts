@@ -17,7 +17,7 @@ import {
   setUltimoSyncCostosIt,
   type CostosItConfig,
 } from './sapCostosItConfig.js'
-import type { CostosItFieldMap } from './sapCostosItFields.js'
+import { cecoEfectivo, type CostosItFieldMap } from './sapCostosItFields.js'
 
 export const MONEDA_COSTOS_IT = 'USD'
 
@@ -54,7 +54,7 @@ function mapRawRows(raw: Record<string, unknown>[]): Omit<CostosItFila, 'categor
     const cuenta = str(row.cuenta)
     const empresa = str(row.empresa)
     const categoria_origen = str(row.categoria_origen)
-    const departamento = str(row.departamento)
+    const departamento = cecoEfectivo(row.departamento, row.ceco_2, row.ceco_3, row.ceco_4)
     const tipo = str(row.tipo)
 
     return {

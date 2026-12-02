@@ -26,6 +26,7 @@ import {
   PanelLeft,
   Route,
   Settings,
+  Receipt,
   ScrollText,
   Shield,
   ShieldCheck,
@@ -273,6 +274,7 @@ export function AppSidebar() {
               { to: '/it/gastos-presupuesto', label: 'Presupuesto IT', icon: Target },
               { to: '/it/gastos-control', label: 'Control gastos IT', icon: Wallet },
               { to: '/it/gastos-bi', label: 'BI gastos y contratos', icon: ScrollText },
+              { to: '/it/pagos-ceco', label: 'Pagos CECO 6000', icon: Receipt },
             ],
           } satisfies NavGroupDef,
         ]

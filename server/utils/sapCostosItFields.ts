@@ -13,6 +13,10 @@ export type CostosItFieldMap = {
   empresa?: string
   categoria_origen?: string
   departamento?: string
+  /** Dimensiones SAP 2 a 4. El código del CECO puede venir en cualquiera, no solo en la 1. */
+  ceco_2?: string
+  ceco_3?: string
+  ceco_4?: string
   tipo?: string
 }
 
@@ -53,8 +57,11 @@ const CANDIDATES: Record<keyof Required<CostosItFieldMap>, string[]> = {
     'Tipo_Doc',
   ],
   departamento: [
-    'Centro de costos 1', 'Centro de costos 2', 'Departamento', 'Dept', 'OcrCode2', 'CentroCosto', 'ProfitCode', 'Dimension',
+    'Centro de costos 1', 'Departamento', 'Dept', 'OcrCode2', 'CentroCosto', 'ProfitCode', 'Dimension',
   ],
+  ceco_2: ['Centro de costos 2'],
+  ceco_3: ['Centro de costos 3'],
+  ceco_4: ['Centro de costos 4'],
   tipo: ['Tipo_Doc', 'TipoDoc', 'DocType', 'TipoDocumento', 'ObjectType'],
 }
 
@@ -121,6 +128,15 @@ export function suggestCostosItFields(columns: string[]): CostosItFieldMap {
   }
 
   return fields
+}
+
+/** El CECO real es la primera dimensión SAP que trae valor. En esta vista 6000 está en la 2 o en la 3, no en la 1. */
+export function cecoEfectivo(...valores: unknown[]): string {
+  for (const v of valores) {
+    const t = String(v ?? '').trim()
+    if (t) return t
+  }
+  return ''
 }
 
 export function costosItFieldsValid(fields: CostosItFieldMap): boolean {

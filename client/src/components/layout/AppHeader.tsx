@@ -50,6 +50,7 @@ const titles: Record<string, string> = {
   '/admin/roles': 'Administración · Roles y Permisos',
   '/manual': 'Centro de ayuda',
   '/bi/costeo-muestras': 'BI · Costeo muestras',
+  '/it/pagos-ceco': 'Pagos pendientes · CECO 6000',
 }
 
 const QUICK_LINKS: Array<{ label: string; to: string; hint?: string }> = [

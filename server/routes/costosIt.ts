@@ -11,6 +11,8 @@ import { buildGastosDashboard } from '../utils/gastosItDashboardMensual.js'
 import { fetchBudgetItSap } from '../utils/sapBudgetItBi.js'
 import { analizarBiCeco } from '../utils/gastosItBiCeco.js'
 import { ContratoGastoIt } from '../db/models/ContratoGastoIt.js'
+import { PagoPendienteCeco } from '../db/models/PagoPendienteCeco.js'
+import { CECO_PAGOS_DEFAULT, presentarCeco, type EstadoPago, type FrecuenciaPago, type PagoCecoInput } from '../utils/pagosCeco.js'
 import { loadGastosItCategorias, ensureGastosItCategorias } from '../utils/gastosItCategorias.js'
 import { GastosItCategoriaConfig } from '../db/models/GastosItCategoriaConfig.js'
 import { GastosItPresupuesto } from '../db/models/GastosItPresupuesto.js'
@@ -392,12 +394,22 @@ costosItRouter.put('/presupuestos', canConfig, async (req, res, next) => {
     const cuentasKeep = new Set(
       items.map((i) => String(i.cuenta ?? '').trim()).filter(Boolean),
     )
-    await GastosItPresupuesto.deleteMany({
-      anio,
-      mes,
-      empresa: emp,
-      cuenta: { $nin: [...cuentasKeep] },
-    })
+    const alcance = Array.isArray((req.body as { alcance?: unknown }).alcance)
+      ? (req.body as { alcance: unknown[] }).alcance.map((c) => String(c ?? '').trim()).filter(Boolean)
+      : null
+    if (alcance) {
+      const quitar = alcance.filter((c) => !cuentasKeep.has(c))
+      if (quitar.length) {
+        await GastosItPresupuesto.deleteMany({ anio, mes, empresa: emp, cuenta: { $in: quitar } })
+      }
+    } else {
+      await GastosItPresupuesto.deleteMany({
+        anio,
+        mes,
+        empresa: emp,
+        cuenta: { $nin: [...cuentasKeep] },
+      })
+    }
     const rows = await GastosItPresupuesto.find({
       anio,
       mes,
@@ -503,6 +515,137 @@ costosItRouter.put('/contratos/:id', canConfig, async (req, res, next) => {
       return
     }
     res.json(doc)
+  } catch (err) {
+    respondCostosItError(err, res, next)
+  }
+})
+
+function isoFecha(v: unknown): string | null {
+  if (!v) return null
+  const d = new Date(String(v))
+  if (Number.isNaN(d.getTime())) return null
+  return d.toISOString().slice(0, 10)
+}
+
+function camposPago(body: Record<string, unknown>): PagoCecoInput {
+  const frecuencia = String(body.frecuencia)
+  const estado = String(body.estado)
+  return {
+    proveedor: String(body.proveedor ?? '').trim(),
+    concepto: String(body.concepto ?? '').trim(),
+    ceco: String(body.ceco ?? CECO_PAGOS_DEFAULT).trim() || CECO_PAGOS_DEFAULT,
+    monto: Number(body.monto) || 0,
+    moneda: body.moneda === 'HNL' ? 'HNL' : 'USD',
+    frecuencia: (['unico', 'mensual', 'anual'].includes(frecuencia) ? frecuencia : 'unico') as FrecuenciaPago,
+    fecha_vencimiento: isoFecha(body.fecha_vencimiento),
+    documento: String(body.documento ?? '').trim(),
+    estado: (['Pendiente', 'Programado', 'Pagado'].includes(estado) ? estado : 'Pendiente') as EstadoPago,
+    incluye_presupuesto: body.incluye_presupuesto !== false,
+    notas: String(body.notas ?? '').trim(),
+  }
+}
+
+costosItRouter.get('/pagos-ceco', canView, async (req, res, next) => {
+  try {
+    const ahora = new Date()
+    const anioActual = Number(req.query.anio_actual) || ahora.getFullYear()
+    const anioAnterior = Number(req.query.anio_anterior) || anioActual - 1
+    const ceco = typeof req.query.ceco === 'string' && req.query.ceco.trim()
+      ? req.query.ceco.trim()
+      : CECO_PAGOS_DEFAULT
+    const empresa = typeof req.query.empresa === 'string' ? req.query.empresa.trim() : ''
+    const docs = await PagoPendienteCeco.find().sort({ fecha_vencimiento: 1 }).lean()
+    const pagos: PagoCecoInput[] = docs.map((d) => ({
+      _id: String(d._id),
+      proveedor: d.proveedor,
+      concepto: d.concepto ?? '',
+      ceco: d.ceco || CECO_PAGOS_DEFAULT,
+      monto: d.monto ?? 0,
+      moneda: d.moneda === 'HNL' ? 'HNL' : 'USD',
+      frecuencia: d.frecuencia,
+      fecha_vencimiento: isoFecha(d.fecha_vencimiento),
+      documento: d.documento ?? '',
+      estado: d.estado,
+      incluye_presupuesto: d.incluye_presupuesto !== false,
+      notas: d.notas ?? '',
+    }))
+
+    let filas: Array<{ anio: number | null; fecha: string | null; monto: number; departamento: string; proveedor: string; empresa?: string }> = []
+    let avisoSap: string | null = null
+    let vista = ''
+    try {
+      const [a, b] = await Promise.all([
+        fetchCostosItFilasClasificadas(anioAnterior),
+        fetchCostosItFilasClasificadas(anioActual),
+      ])
+      filas = [...a.filas, ...b.filas].filter((f) => !empresa || f.empresa === empresa)
+      vista = b.vista || a.vista
+    } catch (err) {
+      avisoSap = err instanceof Error ? err.message : 'No se pudo leer el gasto contabilizado en SAP.'
+    }
+
+    const presentacion = presentarCeco({
+      filas,
+      pagos,
+      ceco,
+      anioAnterior,
+      anioActual,
+      hoy: ahora.toISOString().slice(0, 10),
+      avisoSap,
+    })
+    res.json({ ...presentacion, vista, moneda: 'USD' })
+  } catch (err) {
+    respondCostosItError(err, res, next)
+  }
+})
+
+costosItRouter.post('/pagos-ceco', canConfig, async (req, res, next) => {
+  try {
+    const campos = camposPago(req.body as Record<string, unknown>)
+    if (!campos.proveedor) {
+      res.status(400).json({ error: 'El proveedor es obligatorio' })
+      return
+    }
+    const doc = await PagoPendienteCeco.create({
+      ...campos,
+      fecha_vencimiento: campos.fecha_vencimiento ? new Date(campos.fecha_vencimiento) : null,
+    })
+    res.status(201).json(doc)
+  } catch (err) {
+    respondCostosItError(err, res, next)
+  }
+})
+
+costosItRouter.put('/pagos-ceco/:id', canConfig, async (req, res, next) => {
+  try {
+    const campos = camposPago(req.body as Record<string, unknown>)
+    if (!campos.proveedor) {
+      res.status(400).json({ error: 'El proveedor es obligatorio' })
+      return
+    }
+    const doc = await PagoPendienteCeco.findByIdAndUpdate(
+      req.params.id,
+      { ...campos, fecha_vencimiento: campos.fecha_vencimiento ? new Date(campos.fecha_vencimiento) : null },
+      { new: true },
+    ).lean()
+    if (!doc) {
+      res.status(404).json({ error: 'Pago no encontrado' })
+      return
+    }
+    res.json(doc)
+  } catch (err) {
+    respondCostosItError(err, res, next)
+  }
+})
+
+costosItRouter.delete('/pagos-ceco/:id', canConfig, async (req, res, next) => {
+  try {
+    const doc = await PagoPendienteCeco.findByIdAndDelete(req.params.id).lean()
+    if (!doc) {
+      res.status(404).json({ error: 'Pago no encontrado' })
+      return
+    }
+    res.json({ ok: true })
   } catch (err) {
     respondCostosItError(err, res, next)
   }

@@ -1,7 +1,8 @@
 import { querySapBiGeneric } from './sapBiGenericQuery.js'
 import { rowHash } from './costosItCategorize.js'
+import { CECO_PAGOS_DEFAULT, coincideCeco } from './pagosCeco.js'
 import { resolveCostosItConnection, getCostosItFields } from './sapCostosItConfig.js'
-import type { CostosItFieldMap } from './sapCostosItFields.js'
+import { cecoEfectivo, type CostosItFieldMap } from './sapCostosItFields.js'
 
 export type CuentaItCatalogo = {
   cuenta: string
@@ -53,6 +54,7 @@ async function fetchRawRowsRango(
       return {
         cuenta,
         cuenta_nombre: pickNombreCuenta(row, fields),
+        ceco: cecoEfectivo(row.departamento, row.ceco_2, row.ceco_3, row.ceco_4),
         monto,
         fecha,
         row_hash: rowHash([fecha, monto, str(row.descripcion), str(row.proveedor), str(row.documento), cuenta]),
@@ -62,15 +64,17 @@ async function fetchRawRowsRango(
 }
 
 /** Catálogo de cuentas contables usadas en gastos IT (desde SAP). */
-export async function listCuentasItDesdeSap(opts?: { anio?: number }): Promise<CuentaItCatalogo[]> {
+export async function listCuentasItDesdeSap(opts?: { anio?: number; ceco?: string }): Promise<CuentaItCatalogo[]> {
   const now = new Date()
   const anio = opts?.anio ?? now.getFullYear()
+  const ceco = opts?.ceco?.trim() || CECO_PAGOS_DEFAULT
   const desde = `${anio - 1}-01-01`
   const hasta = `${anio}-12-31`
 
   const { sapCfg, itCfg } = await resolveCostosItConnection()
   const fields = await getCostosItFields(sapCfg, itCfg)
-  const rows = await fetchRawRowsRango(desde, hasta, fields, itCfg.viewName, sapCfg)
+  const rows = (await fetchRawRowsRango(desde, hasta, fields, itCfg.viewName, sapCfg))
+    .filter((f) => coincideCeco(f.ceco, ceco))
 
   const map = new Map<string, { nombre: string; n: number; monto: number }>()
   for (const r of rows) {

@@ -72,6 +72,7 @@ function buildRows(
 
   for (const [cuenta, saved] of montos) {
     if (seen.has(cuenta)) continue
+    if (cuentas.length > 0) continue
     rows.push({
       cuenta,
       cuenta_nombre: saved.nombre || cuenta,
@@ -231,7 +232,13 @@ export function GastosPresupuestoPage() {
         }))
         .filter((i) => i.monto > 0)
 
-      await saveGastosPresupuestos({ anio, mes, empresa, items })
+      await saveGastosPresupuestos({
+        anio,
+        mes,
+        empresa,
+        items,
+        alcance: rows.map((r) => r.cuenta),
+      })
       setOkMsg(`Presupuesto de ${MESES[mes - 1]} ${anio} · ${empresa} guardado.`)
       void load()
     } catch (e) {
@@ -316,8 +323,8 @@ export function GastosPresupuestoPage() {
           </Link>
           <h1 className="text-2xl font-semibold text-[var(--text)]">Presupuesto mensual IT</h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Presupuesto <strong>por empresa</strong> y cuenta contable. No hay presupuesto global
-            (cada empresa usa su moneda).
+            Solo las cuentas con movimiento en el centro de costo <strong>6000</strong>, por empresa.
+            Cada empresa usa su moneda.
           </p>
         </div>
       </div>
@@ -466,7 +473,9 @@ export function GastosPresupuestoPage() {
                         {rowsFiltradas.length === 0 ? (
                           <TableRow>
                             <TableCell colSpan={3} className="text-center text-[var(--text-muted)]">
-                              Sin cuentas para los filtros seleccionados.
+                              {hayFiltrosColumna
+                                ? 'Sin cuentas para los filtros seleccionados.'
+                                : 'SAP no tiene cuentas con movimiento en el centro de costo 6000 para este periodo.'}
                             </TableCell>
                           </TableRow>
                         ) : (

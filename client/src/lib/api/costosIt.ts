@@ -216,6 +216,83 @@ export async function saveContratoGasto(
   return res.json() as Promise<ContratoGastoIt>
 }
 
+export type PagoCeco = {
+  _id?: string
+  proveedor: string
+  concepto: string
+  ceco: string
+  monto: number
+  moneda: 'USD' | 'HNL'
+  frecuencia: 'unico' | 'mensual' | 'anual'
+  fecha_vencimiento: string | null
+  documento: string
+  estado: 'Pendiente' | 'Programado' | 'Pagado'
+  estado_vista: 'Pendiente' | 'Programado' | 'Pagado' | 'Vencido'
+  incluye_presupuesto: boolean
+  notas: string
+  dias: number | null
+  aporte_presupuesto: number
+}
+
+export type PresentacionCeco = {
+  ceco: string
+  anio_anterior: number
+  anio_actual: number
+  anio_presupuesto: number
+  meses_actual: number
+  ejecutado_anterior: number
+  ejecutado_actual: number
+  anualizado: number
+  recomendado_base: number
+  accion: string
+  motivo: string
+  pagos_abiertos: number
+  pagos_vencidos: number
+  caja_pendiente_usd: number
+  caja_pendiente_hnl: number
+  compromisos_presupuesto: number
+  presupuesto: number
+  ahorro_periodo: number
+  ahorro_anualizado: number
+  ahorro_presupuesto: number
+  narrativa: string
+  por_mes: Array<{ mes: string; anterior: number; actual: number; ahorro: number | null }>
+  por_proveedor: Array<{ proveedor: string; anterior: number; actual: number }>
+  pagos: PagoCeco[]
+  aviso: string | null
+  vista?: string
+}
+
+export async function fetchPagosCeco(params?: {
+  anio_actual?: number
+  anio_anterior?: number
+  ceco?: string
+}): Promise<PresentacionCeco> {
+  const q = new URLSearchParams()
+  if (params?.anio_actual != null) q.set('anio_actual', String(params.anio_actual))
+  if (params?.anio_anterior != null) q.set('anio_anterior', String(params.anio_anterior))
+  if (params?.ceco) q.set('ceco', params.ceco)
+  const suffix = q.toString() ? `?${q}` : ''
+  const res = await fetch(`/api/costos-it/pagos-ceco${suffix}`)
+  if (!res.ok) throw new Error(await parseError(res))
+  return res.json() as Promise<PresentacionCeco>
+}
+
+export async function savePagoCeco(id: string | null, body: Partial<PagoCeco>): Promise<PagoCeco> {
+  const res = await fetch(id ? `/api/costos-it/pagos-ceco/${id}` : '/api/costos-it/pagos-ceco', {
+    method: id ? 'PUT' : 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(await parseError(res))
+  return res.json() as Promise<PagoCeco>
+}
+
+export async function deletePagoCeco(id: string): Promise<void> {
+  const res = await fetch(`/api/costos-it/pagos-ceco/${id}`, { method: 'DELETE' })
+  if (!res.ok) throw new Error(await parseError(res))
+}
+
 export async function deleteContratoGasto(id: string): Promise<void> {
   const res = await fetch(`/api/costos-it/contratos/${id}`, { method: 'DELETE' })
   if (!res.ok) throw new Error(await parseError(res))
