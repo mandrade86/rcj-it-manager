@@ -22,8 +22,12 @@ export type CostosItResolved = {
   itCfg: CostosItConfig
 }
 
+/** Esquema de compañía. No usar PRUEBA_TS_ZOLIHN ni RCJ_BI para gastos IT. */
+export const ESQUEMA_COSTOS_IT = 'TS_ZOLIHN'
+
 const DEFAULT_CONFIG: CostosItConfig = {
   viewName: VISTA_COSTOS_IT,
+  schema: ESQUEMA_COSTOS_IT,
   fields: {},
 }
 
@@ -45,12 +49,7 @@ function parseConfigJson(raw: string | undefined | null): CostosItConfig {
 
 function applyEnvOverrides(itCfg: CostosItConfig, sapCfg: SapBiCosteoConfig): CostosItResolved {
   const viewName = process.env.SAP_COSTOS_IT_VIEW?.trim() || itCfg.viewName
-  const schema =
-    process.env.SAP_COSTOS_IT_SCHEMA?.trim()
-    || itCfg.schema?.trim()
-    || sapCfg.schema?.trim()
-    || sapCfg.database?.trim()
-    || ''
+  const schema = process.env.SAP_COSTOS_IT_SCHEMA?.trim() || ESQUEMA_COSTOS_IT
   return {
     itCfg: { ...itCfg, viewName, schema: schema || undefined },
     sapCfg: { ...sapCfg, schema },
@@ -97,22 +96,25 @@ export function clearCostosItFieldsCache(): void {
 
 async function discoverCostosItView(sapCfg: SapBiCosteoConfig): Promise<{ schema: string; viewName: string } | null> {
   const views = await listHanaViews(sapCfg, { nameLike: '%COSTOS%', limit: 100 })
-  if (!views.length) return null
+  const enZoli = views.filter((v) => v.schema.toUpperCase() === ESQUEMA_COSTOS_IT)
+  if (!enZoli.length) return null
 
   for (const preferred of PREFERRED_VIEW_NAMES) {
-    const hit = views.find((v) => v.viewName.toUpperCase() === preferred)
+    const hit = enZoli.find((v) => v.viewName.toUpperCase() === preferred)
     if (hit) return hit
   }
 
-  const itCostos = views.find((v) => /COSTOS.*IT|IT.*COSTOS/i.test(v.viewName))
-  return itCostos ?? views[0] ?? null
+  const itCostos = enZoli.find((v) => /COSTOS.*IT|IT.*COSTOS/i.test(v.viewName))
+  return itCostos ?? enZoli[0] ?? null
 }
 
 async function viewExists(sapCfg: SapBiCosteoConfig, viewName: string): Promise<boolean> {
   try {
     const cols = await listViewColumns(sapCfg, viewName)
     return cols.length > 0
-  } catch {
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    if (/insufficient privilege/i.test(msg)) throw err
     return false
   }
 }
@@ -121,6 +123,10 @@ export async function resolveCostosItConnection(): Promise<CostosItResolved> {
   const sapBase = await getSapConnectionForCostosIt()
   let { sapCfg, itCfg } = applyEnvOverrides(await loadCostosItConfig(), sapBase)
   sapCfg = sapCfgForItView(sapBase, itCfg)
+
+  if ((await loadCostosItConfig()).schema?.toUpperCase() !== ESQUEMA_COSTOS_IT) {
+    await saveCostosItConfig({ viewName: itCfg.viewName, schema: ESQUEMA_COSTOS_IT })
+  }
 
   if (await viewExists(sapCfg, itCfg.viewName)) {
     return { sapCfg, itCfg }

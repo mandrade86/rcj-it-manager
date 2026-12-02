@@ -574,9 +574,8 @@ async function discoverBudgetItSchema(
   try {
     const views = await listHanaViews(sapCfg, { nameLike: viewName, limit: 30 })
     const exact = views.filter((v) => v.viewName.toUpperCase() === viewName.toUpperCase())
-    if (!exact.length) return null
-    const preferred = exact.find((v) => /ZOLI|SBO|TS_/i.test(v.schema)) ?? exact[0]
-    return preferred?.schema ?? null
+    const zoli = exact.find((v) => v.schema.toUpperCase() === 'TS_ZOLIHN')
+    return zoli?.schema ?? null
   } catch {
     return null
   }

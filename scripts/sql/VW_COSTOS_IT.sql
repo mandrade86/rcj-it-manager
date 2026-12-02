@@ -1,5 +1,5 @@
 -- Referencia: vista SAP HANA para control de gastos del departamento IT
--- En RCJ la vista vive en esquema TS_ZOLIHN (no RCJ_BI).
+-- La vista de gastos IT vive en TS_ZOLIHN (no PRUEBA_TS_ZOLIHN ni RCJ_BI).
 -- La app detecta automáticamente columnas y puede auto-descubrir la vista.
 
 CREATE OR REPLACE VIEW VW_COSTOS_IT AS
@@ -27,3 +27,10 @@ WHERE T5."OcrName" LIKE '%IT%'
 -- 1. Filtre por centro de costo / dimensión del departamento IT según su catálogo SAP.
 -- 2. Si la vista ya existe con otros nombres, la app mapeará columnas en /api/costos-it/vista-columnas.
 -- 3. Conexión SAP reutiliza la configuración de BI Costeo (SAP_BI_* en .env).
+
+-- Permisos para B2User. Ejecutar en el tenant con un usuario que pueda hacer GRANT
+-- (SYSTEM o basis). B2User no puede otorgárselos solo.
+GRANT SELECT ON "TS_ZOLIHN"."VW_COSTOS_IT" TO B2USER;
+GRANT SELECT ON "SYS"."VIEW_COLUMNS" TO B2User;
+GRANT SELECT ON "SYS"."VIEWS" TO B2User;
+GRANT EXECUTE ON "SYS"."GET_INSUFFICIENT_PRIVILEGE_ERROR_DETAILS" TO B2User;
